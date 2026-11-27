@@ -1406,10 +1406,12 @@ class AndroidWebApiDataSource(
                 rolloverNextMinor = row.rolloverNextMinor
             )
         }.toMutableList()
-        // Spend that no category can carry (transactions without a category)
-        // gets its own bucket so the rows always add up to the total.
+        // Spend that no category can carry (transactions without a category) or the net
+        // correction for a split that the filter covers as a whole (its parent total counts in
+        // the progress while the breakdown attributes its parts) gets its own bucket, in either
+        // direction, so the rows always add up to the progress total.
         val unaccounted = progress.spent - leavesSpent
-        if (unaccounted > 0) {
+        if (unaccounted != 0L) {
             categories += BudgetBreakdownCategoryDto(
                 categoryId = 0,
                 label = null,
@@ -1434,7 +1436,11 @@ class AndroidWebApiDataSource(
             periodStart = duration.start.toString(),
             periodEnd = duration.end.toString(),
             totalAllocatedMinor = progress.allocated,
-            totalSpentMinor = maxOf(progress.spent, leavesSpent),
+            // The progress is the authoritative budget total: with a split whose every part
+            // matches the filter it counts the split's net total, which the per category rows
+            // (attributed part by part) cannot reproduce on their own; the bucket above carries
+            // the difference.
+            totalSpentMinor = progress.spent,
             categories = categories
         )
     }

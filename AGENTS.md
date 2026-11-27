@@ -70,8 +70,13 @@ Read this before changing code. Detailed sources:
   cannot express is flagged (`criteriaUnsupported`) and never rewritten.
 - Budget periods: `second` is 0-based only for `MONTH` (January = 0); `WEEK` and
   `DAY` are 1-based, out-of-range values are a `400`, and `history` ends at the
-  current month. Budget sums aggregate **split parts** whatever the global
-  "split as total" preference says, because the category lives on the part.
+  current month. Budget sums keep **split parts** as the base whatever the global
+  "split as total" preference says, because the category lives on the part, but a
+  split whose every part satisfies the budget's filter counts once with its
+  parent total (the `TOTAL_IF_ALL_PARTS_MATCH` sum strategy), so a refund part
+  cannot inflate the budget beyond the split's total. The breakdown
+  `totalSpentMinor` is the progress total; the per-category rows stay
+  part-attributed and the unaccounted bucket (either sign) reconciles them.
 - Accounts: read plus `GET /account-types` and `POST/PUT/DELETE /accounts`. The
   type travels as an id (`type`) and as a name (`typeName`); deleting an account
   removes its transactions like the app does, with `409` when it has a sealed

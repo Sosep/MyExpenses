@@ -234,6 +234,61 @@ class GroupQueryTest : BaseTestWithRepository() {
     }
 
     @Test
+    fun hybridSumQueryCountsSplitWithTotalWhenNoFilterRestrictsIt() {
+        insertSplit(-30, listOf(-40L to expenseCategoryId, 10L to incomeCategoryId))
+
+        // A refund part inside the split must not inflate the expenses beyond the
+        // split's total: the split is covered as a whole, so it counts once.
+        contentResolver.query(
+            sumQuery(SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH),
+            arrayOf(KEY_SUM_EXPENSES, KEY_SUM_INCOME),
+            null,
+            null,
+            null
+        ).useAndAssert {
+            movesToFirst()
+            hasLong(0, -30)
+            hasLong(1, 0)
+        }
+    }
+
+    @Test
+    fun hybridSumQueryCountsSplitWithTotalWhenAllPartsMatchTheCategoryFilter() {
+        insertSplit(-30, listOf(-20L to expenseCategoryId, -10L to expenseCategoryId))
+        val filter = CategoryCriterion("Expense", expenseCategoryId)
+
+        contentResolver.query(
+            sumQuery(SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH),
+            arrayOf(KEY_SUM_EXPENSES, KEY_SUM_INCOME),
+            filter.getSelectionForParts(),
+            filter.getSelectionArgs(true),
+            null
+        ).useAndAssert {
+            movesToFirst()
+            hasLong(0, -30)
+            hasLong(1, 0)
+        }
+    }
+
+    @Test
+    fun hybridSumQueryKeepsPartAttributionWhenFilterCoversOnlySomeParts() {
+        insertSplit(-30, listOf(-40L to expenseCategoryId, 10L to incomeCategoryId))
+        val filter = CategoryCriterion("Expense", expenseCategoryId)
+
+        contentResolver.query(
+            sumQuery(SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH),
+            arrayOf(KEY_SUM_EXPENSES, KEY_SUM_INCOME),
+            filter.getSelectionForParts(),
+            filter.getSelectionArgs(true),
+            null
+        ).useAndAssert {
+            movesToFirst()
+            hasLong(0, -40)
+            hasLong(1, 0)
+        }
+    }
+
+    @Test
     fun groupQueryFilterWithCategoryFilter() {
         insertTransactions()
         val filter = CategoryCriterion("Neutral", neutralCategoryId)

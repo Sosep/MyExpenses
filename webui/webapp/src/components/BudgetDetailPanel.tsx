@@ -210,8 +210,12 @@ export function BudgetDetailPanel({
             <section className="budget-detail-section">
               <div className="panel-kicker">{t`Spending by category`}</div>
               {categories.map((category) => {
+                // A split covered as a whole can leave a negative reconciliation
+                // bucket; keep the bar and share non-negative, the amount shows it.
                 const percent =
-                  totalSpent > 0 ? Math.round((category.spentMinor / totalSpent) * 100) : 0
+                  totalSpent > 0
+                    ? Math.max(0, Math.round((category.spentMinor / totalSpent) * 100))
+                    : 0
                 const indent = Math.max(category.level - 1, 0) * 14
                 const url = drilldownUrl(category.categoryId)
                 const label = category.label ?? t`Uncategorized`

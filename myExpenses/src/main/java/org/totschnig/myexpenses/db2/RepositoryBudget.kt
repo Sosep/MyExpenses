@@ -111,14 +111,17 @@ suspend fun Repository.sumLoaderForBudget(
         TransactionProvider.QUERY_PARAMETER_AGGREGATE_NEUTRAL,
         aggregateNeutral.toString()
     )
-    // A budget is defined over categories, and the category of a split lives on
-    // the parts. With the "split as total" preference the query aggregates the
-    // parent rows, which carry no category: the criterion cannot match them and
-    // the whole split silently disappears from the budget. Budgets therefore
-    // always aggregate parts, whatever the global preference says.
+    // A budget is defined over categories, and the category of a split lives on the
+    // parts: with the plain "split as total" preference the query aggregates the
+    // parent rows, which carry no category, so the criterion cannot match them and
+    // the whole split would silently disappear from the budget. Aggregating parts
+    // alone, however, counts a split with mixed sign parts (e.g. a refund) at its
+    // gross parts instead of the total shown everywhere else. The hybrid strategy
+    // keeps the parts as the base, but counts a split whose every part satisfies the
+    // budget's filter once with its parent total.
     sumBuilder.appendQueryParameter(
         TransactionProvider.QUERY_PARAMETER_SPLIT_STRATEGY,
-        SplitStrategy.PARTS.name
+        SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH.name
     )
     val filterPersistence =
         FilterPersistence(dataStore, prefNameForCriteria(budget.id))

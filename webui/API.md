@@ -752,7 +752,10 @@ la app; el API las expone tal cual.
 ```
 
 - `spentMinor` es positivo (gasto del periodo); `remainingMinor = allocated - spent`
-  y puede ser negativo (sobregiro).
+  y puede ser negativo (sobregiro). En las transacciones divididas, una que entra
+  entera en el filtro del presupuesto cuenta una vez con su **total** (neto, como
+  en el resto de la app con "dividida como total"); si solo algunas partes
+  entran, cuentan las partes que sí.
 - El servidor reutiliza `loadBudgetProgress` y `sumLoaderForBudget`; el cliente no
   suma transacciones.
 - `year` y `second` van juntos; si falta uno, `400 invalid_period`. `second` es el
@@ -878,12 +881,19 @@ la cuenta para el editor.
   descendientes** con gasto. Un padre que no está en el filtro no se devuelve
   aunque una hija sí lo esté.
 - En una fila con descendientes, `spentMinor` es su gasto propio **más** el de
-  las hijas. `totalSpentMinor` suma solo hojas, así que nada se cuenta dos veces;
-  se cumple `sum(hojas) = totalSpentMinor`.
-- El gasto usa las **partes** de las transacciones divididas (la categoría vive
-  en la parte), nunca el importe del padre: una parte fuera del filtro no entra.
+  las hijas. `totalSpentMinor` es el **total del progreso** del presupuesto (el
+  mismo número que devuelven `/budgets` y `/budgets/{id}`), no la suma de hojas.
+- El gasto por categoría usa las **partes** de las transacciones divididas (la
+  categoría vive en la parte), nunca el importe del padre: una parte fuera del
+  filtro no entra. El progreso, en cambio, cuenta una transacción dividida
+  **una vez con su total** cuando todas sus partes entran en el filtro, así que
+  una parte de abono no infla el presupuesto por encima del total de la
+  transacción; las filas por categoría siguen atribuyendo por partes.
 - Una fila con `categoryId: 0` y `label: null` es el gasto del presupuesto que
-  ninguna categoría recoge (transacciones sin categoría); el cliente la rotula.
+  ninguna categoría recoge: transacciones sin categoría y, en cualquiera de los
+  dos signos, la diferencia entre el total del progreso y las partes atribuidas
+  (p. ej. el ajuste de un split completo); el cliente la rotula. Con esa fila se
+  cumple `sum(filas) = totalSpentMinor`.
 - `year`/`second` siguen la misma regla que el progreso; `NONE` los omite. Un id
   desconocido es `404 budget_not_found`.
 

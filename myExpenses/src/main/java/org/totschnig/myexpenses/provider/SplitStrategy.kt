@@ -15,7 +15,18 @@ enum class SplitStrategy {
     PARTS,
 
     /** Aggregate the parent row once with its total. */
-    TOTAL;
+    TOTAL,
+
+    /**
+     * Aggregate the parts, but count a split with its parent total when every part satisfies the
+     * query's filter. Used by budgets: the category of a split lives on the parts, so the parent
+     * row cannot match a category criterion and [TOTAL] would make a split vanish, while plain
+     * [PARTS] counts a split with mixed sign parts (e.g. a refund) at its gross parts instead of
+     * the total the rest of the app shows. A split spanning the filter boundary keeps per part
+     * attribution. Implemented in [transactionSumQuery], which needs the selection to decide which
+     * splits match as a whole.
+     */
+    TOTAL_IF_ALL_PARTS_MATCH;
 
     /**
      * Restricts the rows that take part in an income / expenses / transfers aggregation.
@@ -23,6 +34,11 @@ enum class SplitStrategy {
     val rowClause: String
         get() = when (this) {
             PARTS -> WHERE_NOT_SPLIT
+
             TOTAL -> WHERE_NOT_SPLIT_PART
+
+            // No standalone clause: [transactionSumQuery] builds the hybrid clause from the
+            // selection. Row group queries fall back to the parts behaviour.
+            TOTAL_IF_ALL_PARTS_MATCH -> WHERE_NOT_SPLIT
         }
 }

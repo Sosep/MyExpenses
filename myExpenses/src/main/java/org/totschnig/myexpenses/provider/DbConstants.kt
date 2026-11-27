@@ -835,6 +835,11 @@ private fun transactionsJoin(
 const val CTE_TRANSACTION_GROUPS = "cte_transaction_groups"
 const val CTE_TRANSACTION_AMOUNTS = "cte_amounts"
 const val CTE_SEARCH = "cte_search"
+const val CTE_ROW_MATCH = "cte_row_match"
+const val CTE_SPLIT_MATCH = "cte_split_match"
+const val COLUMN_ROW_MATCH = "row_match"
+const val COLUMN_SPLIT_ID = "split_id"
+const val COLUMN_ALL_MATCH = "all_match"
 const val CTE_LATEST_RATES = "cte_latest_rates"
 
 fun buildSearchCte(
@@ -995,6 +1000,71 @@ fun effectiveTypeExpression(typeWithFallback: String): String =
 fun effectiveTypeExpressionIncludeTransfers(typeWithFallback: String): String =
     effectiveTypeExpression("nullif($typeWithFallback, $FLAG_TRANSFER)")
 
+/**
+ * Builds the sum query for [SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH].
+ *
+ * Every candidate row (split parents included) is evaluated against the filter once, in
+ * $CTE_ROW_MATCH. $CTE_SPLIT_MATCH then folds each split's parts into a flag telling
+ * whether the split matches as a whole. Rows of a split that matches as a whole are
+ * replaced by the parent row (the split's total), rows of a split that only partially
+ * matches keep their per part attribution, and ordinary rows are taken as they are.
+ * The filter appears exactly once in the SQL, so the selection arguments are not
+ * duplicated beyond what `getSelectionForParts` already requires.
+ */
+private fun hybridSumQuery(
+    baseCte: String,
+    selection: String,
+    aggregateNeutral: Boolean,
+    projection: Array<String>,
+    typeWithFallBack: String,
+    aggregateFunction: String,
+): String {
+    val rowMatchCte =
+        "$CTE_ROW_MATCH AS (SELECT $CTE_SEARCH.*, CASE WHEN ($WHERE_NOT_VOID AND $selection) " +
+            "THEN 1 ELSE 0 END AS $COLUMN_ROW_MATCH FROM $CTE_SEARCH)"
+    val splitMatchCte = "$CTE_SPLIT_MATCH AS (SELECT $KEY_PARENTID AS $COLUMN_SPLIT_ID, " +
+        "MIN($COLUMN_ROW_MATCH) AS $COLUMN_ALL_MATCH FROM $CTE_ROW_MATCH " +
+        "WHERE $KEY_PARENTID IS NOT NULL GROUP BY $KEY_PARENTID)"
+    val rowClause =
+        "($COLUMN_ROW_MATCH = 1 AND $WHERE_NOT_SPLIT AND ($KEY_PARENTID IS null OR " +
+            "EXISTS(SELECT 1 FROM $CTE_SPLIT_MATCH sm WHERE sm.$COLUMN_SPLIT_ID = $KEY_PARENTID " +
+            "AND sm.$COLUMN_ALL_MATCH = 0))) " +
+            "OR ($KEY_CATID = $SPLIT_CATID AND $WHERE_NOT_VOID AND " +
+            "EXISTS(SELECT 1 FROM $CTE_SPLIT_MATCH sm WHERE sm.$COLUMN_SPLIT_ID = $KEY_ROWID " +
+            "AND sm.$COLUMN_ALL_MATCH = 1))"
+    val cte = "WITH $baseCte, $rowMatchCte, $splitMatchCte"
+    return if (aggregateNeutral) {
+        require(projection.size == 1)
+        val column = projection.first()
+        val type = when (column) {
+            KEY_SUM_INCOME -> FLAG_INCOME
+            KEY_SUM_EXPENSES -> FLAG_EXPENSE
+            else -> throw IllegalArgumentException()
+        }
+        "$cte SELECT $aggregateFunction($KEY_DISPLAY_AMOUNT) AS $column " +
+            "FROM $CTE_ROW_MATCH WHERE $typeWithFallBack IN ($type, $FLAG_NEUTRAL) " +
+            "AND ($rowClause)"
+    } else {
+        val sumExpression = "$aggregateFunction($KEY_DISPLAY_AMOUNT)"
+        val columns = projection.map {
+            when (it) {
+                KEY_SUM_EXPENSES -> "(SELECT $sumExpression FROM $CTE_TRANSACTION_AMOUNTS WHERE $KEY_TYPE = $FLAG_EXPENSE) AS $KEY_SUM_EXPENSES"
+                KEY_SUM_INCOME -> "(SELECT $sumExpression FROM $CTE_TRANSACTION_AMOUNTS WHERE $KEY_TYPE = $FLAG_INCOME) AS $KEY_SUM_INCOME"
+                else -> throw IllegalArgumentException()
+            }
+        }
+        require(columns.isNotEmpty())
+        val cteColumns = buildList {
+            add("${effectiveTypeExpression(typeWithFallBack)} AS $KEY_TYPE")
+            add(KEY_DISPLAY_AMOUNT)
+        }
+        """$cte,
+            | $CTE_TRANSACTION_AMOUNTS AS (SELECT ${cteColumns.joinToString()} FROM $CTE_ROW_MATCH
+            | WHERE ($rowClause))
+            | SELECT ${columns.joinToString()}""".trimMargin()
+    }
+}
+
 fun transactionSumQuery(
     uri: Uri,
     projection: Array<String>,
@@ -1011,9 +1081,18 @@ fun transactionSumQuery(
     val aggregateNeutral = uri.getBooleanQueryParameter(QUERY_PARAMETER_AGGREGATE_NEUTRAL, false)
     val forHome =
         uri.getQueryParameter(KEY_ACCOUNTID) == null && uri.getQueryParameter(KEY_CURRENCY) == null
-    val rowClause = "${splitStrategy.rowClause} AND $WHERE_NOT_VOID AND $selection"
     val baseCte = buildSearchCte(VIEW_WITH_ACCOUNT, homeCurrency, forHome)
-
+    if (splitStrategy == SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH) {
+        return hybridSumQuery(
+            baseCte,
+            selection,
+            aggregateNeutral,
+            projection,
+            typeWithFallBack,
+            aggregateFunction
+        )
+    }
+    val rowClause = "${splitStrategy.rowClause} AND $WHERE_NOT_VOID AND $selection"
     return if (aggregateNeutral) {
         require(projection.size == 1)
         val column = projection.first()
@@ -1062,8 +1141,10 @@ fun archiveSumCTE(
             when (splitStrategy) {
                 // the split parent is a direct child of the archive, its parts are grandchildren
                 SplitStrategy.TOTAL -> " WHERE $KEY_PARENTID = $archiveId"
-                // parts of split transactions are direct children or grandchildren of the archive
-                SplitStrategy.PARTS ->
+
+                // parts of split transactions are direct children or grandchildren of the archive;
+                // the hybrid budget strategy is parts based, so it takes the same branch
+                SplitStrategy.PARTS, SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH ->
                     " WHERE $WHERE_NOT_SPLIT AND ($KEY_PARENTID = $archiveId OR " +
                         "(SELECT $KEY_PARENTID FROM $TABLE_TRANSACTIONS parents " +
                         "WHERE $KEY_ROWID = $VIEW_WITH_ACCOUNT.$KEY_PARENTID) = $archiveId)"
