@@ -1,4 +1,4 @@
-import { pad2, todayIso } from './format'
+import { pad2 } from './format'
 import type {
   ReportBalanceRange,
   ReportCompare,
@@ -210,14 +210,14 @@ export function balanceRange(
 ): DateRange {
   if (range === 'all') {
     // The API caps the points by granularity; a very old start is honest and cheap.
-    return { from: '1970-01-01', to: todayIso() }
+    return { from: '1970-01-01', to: iso(now) }
   }
   if (range === 'custom') {
     return custom.from <= custom.to ? custom : { from: custom.to, to: custom.from }
   }
   const months = range === 'm1' ? 1 : range === 'm3' ? 3 : range === 'm6' ? 6 : range === 'y1' ? 12 : range === 'y2' ? 24 : 60
   const start = new Date(now.getFullYear(), now.getMonth() - months, now.getDate())
-  return { from: iso(start), to: todayIso() }
+  return { from: iso(start), to: iso(now) }
 }
 
 export type EvolutionGrouping = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'
