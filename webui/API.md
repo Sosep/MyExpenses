@@ -1192,9 +1192,14 @@ Tras revisar de nuevo el código:
   presupuestos, los informes con drill-down, la serie de saldos y las
   inversiones, carteras y operaciones, los datos de la app y las preferencias
   de la web (documento vacío, fusión parcial, `422` con `fields` y campos
-  desconocidos). `BalanceMathTest` añade 10 pruebas del plegado puro: días sin
-  movimientos, reconciliación del último punto, transferencia que suma cero en
-  el total, tipos heredados y fallback de granularidad.
+  desconocidos). `BalanceMathTest` añade 12 pruebas del plegado puro: días sin
+  movimientos, la reconciliación del último punto (con el total acumulado y con
+  el saldo actual del proveedor), los puntos mensuales al cierre de mes y los
+  semanales en domingo, la granularidad `auto` y su fallback a `auto`, la
+  transferencia que suma cero en el total, los tipos heredados, el coste
+  desconocido sin operaciones y la suma de series en la misma divisa.
+  `BreakdownSelectionTest` (4), `CategoryBranchTest` (7), `LoginThrottleTest`
+  (5) y `SessionStoreTest` (4) completan las 121 pruebas de la suite.
   Comando: `docker compose run --rm android-build :webui:testDebugUnitTest`.
 - **Capa Android**: `AndroidWebApiDataSource` y el `ContentProvider` se validan
   en el móvil o con tests instrumentados; los mapeadores puros pueden probarse
