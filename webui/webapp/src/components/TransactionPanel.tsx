@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Account } from '../types'
 import { deleteTransaction, describeError, getTransaction } from '../api'
-import { useFocusTrap } from '../useFocusTrap'
+import { isTopPanel, useFocusTrap } from '../useFocusTrap'
 import { formatDate, kindLabel, statusLabel } from '../format'
 import { Money } from '../privacy'
 import { t } from '@lingui/core/macro'
@@ -14,6 +14,7 @@ interface PanelProps {
   account: Account
   onClose: () => void
   onEdit: (id: number) => void
+  onCopy: (id: number) => void
   onDeleted: () => void
 }
 
@@ -31,6 +32,7 @@ export function TransactionPanel({
   account,
   onClose,
   onEdit,
+  onCopy,
   onDeleted,
 }: PanelProps) {
   const panelRef = useRef<HTMLElement>(null)
@@ -42,7 +44,8 @@ export function TransactionPanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      // An editor opened from the detail stacks on top: only it answers Escape.
+      if (event.key !== 'Escape' || !isTopPanel(panelRef.current)) return
       if (confirmingDelete) {
         setConfirmingDelete(false)
       } else {
@@ -269,6 +272,14 @@ export function TransactionPanel({
               <div className="panel-actions">
                 <button type="button" className="btn ghost" onClick={() => onEdit(transaction.id)}>
                   {t`Edit`}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  data-action="copy-transaction"
+                  onClick={() => onCopy(transaction.id)}
+                >
+                  {t`Copy`}
                 </button>
                 <button
                   type="button"

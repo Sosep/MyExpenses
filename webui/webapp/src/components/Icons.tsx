@@ -163,6 +163,15 @@ export function IconRowsOff({ size = 18 }: IconProps) {
   )
 }
 
+export function IconCopy({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} aria-hidden="true">
+      <path d="M9 9h11v11H9z" />
+      <path d="M5 15V4h11" />
+    </svg>
+  )
+}
+
 export function IconMore({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} aria-hidden="true">

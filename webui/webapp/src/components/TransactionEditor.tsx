@@ -71,8 +71,10 @@ interface FormState {
   referenceNumber: string
 }
 
+type EditorMode = 'create' | 'edit' | 'copy'
+
 interface EditorProps {
-  mode: 'create' | 'edit'
+  mode: EditorMode
   id?: number
   accounts: Account[]
   defaultAccountId: number
@@ -82,7 +84,7 @@ interface EditorProps {
 }
 
 interface FormProps {
-  mode: 'create' | 'edit'
+  mode: EditorMode
   id?: number
   accounts: Account[]
   meta: Meta
@@ -135,6 +137,20 @@ function dateModeFor(account: Account | undefined, meta: Meta): DateMode {
   const isCash = account?.typeName === 'CASH'
   if (meta.preferences.valueDateEnabled && !isCash) return 'bookingValue'
   return meta.preferences.timeEnabled ? 'dateTime' : 'date'
+}
+
+/** A copy is a new transaction about today, like the app's clone. */
+function datedToday<T extends { date: string; time: string; valueDate: string }>(state: T): T {
+  const today = todayIso()
+  return { ...state, date: today, valueDate: today, time: nowTime() }
+}
+
+/** Parts of a copied split are new rows: no id from the original may leak in. */
+function withoutPartIds(state: SplitState): SplitState {
+  return {
+    ...state,
+    parts: state.parts.map((part) => ({ ...part, id: null, key: newSplitPartKey() })),
+  }
 }
 
 function EditorFrame({
@@ -202,7 +218,7 @@ export function TransactionEditor({
   }, ['references'])
 
   const detail = useAsync(
-    () => (mode === 'edit' && id ? getTransaction(id) : Promise.resolve(null)),
+    () => (mode !== 'create' && id ? getTransaction(id) : Promise.resolve(null)),
     ['transaction-editor', mode, id],
   )
 
@@ -239,8 +255,14 @@ export function TransactionEditor({
   if (error) {
     return (
       <EditorFrame
-        kicker={mode === 'create' ? t`New` : t`Edit`}
-        title={mode === 'create' ? t`Transaction` : t`Edit transaction`}
+        kicker={mode === 'create' ? t`New` : mode === 'copy' ? t`Copy` : t`Edit`}
+        title={
+          mode === 'create'
+            ? t`Transaction`
+            : mode === 'copy'
+              ? t`Copy transaction`
+              : t`Edit transaction`
+        }
         onClose={onClose}
       >
         <div className="banner" role="alert">
@@ -263,8 +285,14 @@ export function TransactionEditor({
   if (references.loading || detail.loading || !references.data) {
     return (
       <EditorFrame
-        kicker={mode === 'create' ? t`New` : t`Edit`}
-        title={mode === 'create' ? t`Transaction` : t`Edit transaction`}
+        kicker={mode === 'create' ? t`New` : mode === 'copy' ? t`Copy` : t`Edit`}
+        title={
+          mode === 'create'
+            ? t`Transaction`
+            : mode === 'copy'
+              ? t`Copy transaction`
+              : t`Edit transaction`
+        }
         onClose={onClose}
       >
         <div className="panel-loading">
@@ -278,9 +306,13 @@ export function TransactionEditor({
     )
   }
 
-  if (mode === 'edit' && !detail.data) {
+  if (mode !== 'create' && !detail.data) {
     return (
-      <EditorFrame kicker={t`Edit`} title={t`Edit transaction`} onClose={onClose}>
+      <EditorFrame
+        kicker={mode === 'copy' ? t`Copy` : t`Edit`}
+        title={mode === 'copy' ? t`Copy transaction` : t`Edit transaction`}
+        onClose={onClose}
+      >
         <div className="banner" role="alert">
           <span>{t`The transaction could not be loaded.`}</span>
         </div>
@@ -289,7 +321,8 @@ export function TransactionEditor({
   }
 
   const transaction = detail.data ?? null
-  const kind = mode === 'edit' ? transaction?.kind : createKind
+  const kind = mode === 'create' ? createKind : transaction?.kind
+  const copying = mode === 'copy'
   const common = {
     mode,
     id,
@@ -300,27 +333,20 @@ export function TransactionEditor({
     onSaved,
   }
   if (kind === 'TRANSFER') {
-    return (
-      <TransferForm
-        {...common}
-        initial={transferInitialState(transaction, accounts, defaultAccountId)}
-      />
-    )
+    const initial = transferInitialState(transaction, accounts, defaultAccountId)
+    return <TransferForm {...common} initial={copying ? datedToday(initial) : initial} />
   }
   if (kind === 'SPLIT') {
+    const initial = splitInitialState(transaction, accounts, defaultAccountId)
     return (
       <SplitForm
         {...common}
-        initial={splitInitialState(transaction, accounts, defaultAccountId)}
+        initial={copying ? withoutPartIds(datedToday(initial)) : initial}
       />
     )
   }
-  return (
-    <TransactionForm
-      {...common}
-      initial={initialFormState(transaction, accounts, defaultAccountId)}
-    />
-  )
+  const initial = initialFormState(transaction, accounts, defaultAccountId)
+  return <TransactionForm {...common} initial={copying ? datedToday(initial) : initial} />
 }
 
 function TransactionForm({
@@ -434,7 +460,7 @@ function TransactionForm({
     setSaving(true)
     setSubmitError(null)
     try {
-      if (mode === 'create') {
+      if (mode !== 'edit') {
         await createTransaction(payload)
       } else if (id !== undefined) {
         await updateTransaction(id, payload)
@@ -482,12 +508,22 @@ function TransactionForm({
         className="panel editor-panel"
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'create' ? t`New transaction` : t`Edit transaction`}
+        aria-label={
+          mode === 'create' ? t`New transaction` : mode === 'copy' ? t`Copy transaction` : t`Edit transaction`
+        }
       >
         <div className="panel-head">
           <div>
-            <div className="panel-kicker">{mode === 'create' ? t`New` : t`Edit`}</div>
-            <h2>{mode === 'create' ? t`Transaction` : t`Edit transaction`}</h2>
+            <div className="panel-kicker">
+              {mode === 'create' ? t`New` : mode === 'copy' ? t`Copy` : t`Edit`}
+            </div>
+            <h2>
+              {mode === 'create'
+                ? t`Transaction`
+                : mode === 'copy'
+                  ? t`Copy transaction`
+                  : t`Edit transaction`}
+            </h2>
           </div>
           <button
             type="button"
@@ -840,7 +876,7 @@ function TransferForm({
     setSaving(true)
     setSubmitError(null)
     try {
-      if (mode === 'create') {
+      if (mode !== 'edit') {
         await createTransfer(payload)
       } else if (id !== undefined) {
         await updateTransfer(id, payload)
@@ -875,8 +911,8 @@ function TransferForm({
 
   return (
     <FormPanel
-      kicker={mode === 'create' ? t`New` : t`Edit`}
-      title={mode === 'create' ? t`Transfer` : t`Edit transfer`}
+      kicker={mode === 'create' ? t`New` : mode === 'copy' ? t`Copy` : t`Edit`}
+      title={mode === 'create' ? t`Transfer` : mode === 'copy' ? t`Copy transfer` : t`Edit transfer`}
       onClose={requestClose}
       footer={
         <>
@@ -1273,7 +1309,7 @@ function SplitForm({
     setSaving(true)
     setSubmitError(null)
     try {
-      if (mode === 'create') {
+      if (mode !== 'edit') {
         await createSplit(payload)
       } else if (id !== undefined) {
         await updateSplit(id, payload)
@@ -1308,8 +1344,14 @@ function SplitForm({
 
   return (
     <FormPanel
-      kicker={mode === 'create' ? t`New` : t`Edit`}
-      title={mode === 'create' ? t`Split transaction` : t`Edit split transaction`}
+      kicker={mode === 'create' ? t`New` : mode === 'copy' ? t`Copy` : t`Edit`}
+      title={
+        mode === 'create'
+          ? t`Split transaction`
+          : mode === 'copy'
+            ? t`Copy split transaction`
+            : t`Edit split transaction`
+      }
       onClose={requestClose}
       wide
       footer={

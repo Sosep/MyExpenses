@@ -40,12 +40,14 @@ import {
   rangeFromUrl,
   rememberGrouping,
 } from '../filters'
+import { IconCopy } from './Icons'
 import { TransactionPanel } from './TransactionPanel'
 
 interface TransactionsProps {
   account: Account
   onNewTransaction: () => void
   onEditTransaction: (id: number) => void
+  onCopyTransaction: (id: number) => void
   onDataChanged: () => void
 }
 
@@ -105,6 +107,7 @@ export function Transactions({
   account,
   onNewTransaction,
   onEditTransaction,
+  onCopyTransaction,
   onDataChanged,
 }: TransactionsProps) {
   const money = useMoney('transactions')
@@ -397,6 +400,25 @@ export function Transactions({
             fractionDigits={transaction.fractionDigits}
             showSign
           />
+        </td>
+        <td className="row-action">
+          <button
+            type="button"
+            className="icon-btn"
+            data-action="copy-transaction"
+            data-id={transaction.id}
+            aria-label={t`Copy transaction: ${description(transaction)}`}
+            title={t`Copy`}
+            onClick={(event) => {
+              event.stopPropagation()
+              onCopyTransaction(transaction.id)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+            }}
+          >
+            <IconCopy />
+          </button>
         </td>
       </tr>
     )
@@ -724,13 +746,14 @@ export function Transactions({
               <th className="hide-sm">{t`Category`}</th>
               <th className="hide-sm">{t`Tags`}</th>
               <th className="num">{t`Amount`}</th>
+              <th aria-label={t`Actions`} />
             </tr>
           </thead>
           <tbody>
             {page.loading ? (
               Array.from({ length: 6 }).map((_, index) => (
                 <tr key={index}>
-                  <td colSpan={5}>
+                  <td colSpan={6}>
                     <div className="skeleton skeleton-row" />
                   </td>
                 </tr>
@@ -749,7 +772,7 @@ export function Transactions({
                           className={`group-row ${isCollapsed ? 'collapsed' : ''}`}
                           onClick={() => toggleGroup(group.firstDate)}
                         >
-                          <td colSpan={5}>
+                          <td colSpan={6}>
                             <div className="group-head">
                               <button
                                 type="button"
@@ -808,7 +831,7 @@ export function Transactions({
               )
             ) : (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <div className="empty">
                     <h3>
                       {hasFilters ? t`No transactions match these filters` : t`No transactions yet`}
@@ -853,10 +876,8 @@ export function Transactions({
           id={selectedId}
           account={account}
           onClose={closeTransaction}
-          onEdit={(id) => {
-            closeTransaction()
-            onEditTransaction(id)
-          }}
+          onEdit={(id) => onEditTransaction(id)}
+          onCopy={(id) => onCopyTransaction(id)}
           onDeleted={() => {
             closeTransaction()
             onDataChanged()

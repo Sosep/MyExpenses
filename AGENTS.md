@@ -21,6 +21,17 @@ Read this before changing code. Detailed sources:
   files, budgets, and the simple, transfer and split editors. The split editor uses signed amounts, a parts list
   and a part panel. It is installable as a PWA; on narrow screens the side rail
   becomes a fixed bottom navigation with icon and label.
+- Copy transaction (`SPEC-copiar-transaccion.md`): the detail panel (`Copy`
+  between Edit and Delete) and a per-row icon button open the editor in
+  `copy` mode prefilled from any SIMPLE/TRANSFER/SPLIT, dated today; the
+  editor stacks over the detail (`isTopPanel` keeps Esc on the top one) and
+  the old close-detail-then-open-editor relay is gone because the async
+  `history.back()` used to swallow the editor's entry (it broke `Edit` too). Saving
+  goes through the existing create endpoints (new copy is `UNRECONCILED`,
+  split parts lose the original ids, the split's account is editable), and
+  cancelling creates nothing. No API or Kotlin change; mock switch
+  `?copy=simple|transfer|split`. Saving a copied transfer/split still needs
+  device QA on the real phone.
 - Budgets: list plus current-period progress, create/update/delete and
   per-category allocations for the current period. The summary only aggregates
   budgets that share currency and period. Account and period type are fixed on
@@ -393,6 +404,11 @@ Update the docs while the change is fresh; do not defer them to a later commit.
   a parent category and a split give the same count and total as the Android
   app, and that a budget filtered by a parent opens its movements with one
   `categoryId`.
+- Copy transaction needs device QA for the mock-untestable saves: a copied
+  transfer must create both sides and a copied split its parent and parts in
+  the Android app exactly like a fresh entry there, and a copy of a
+  `RECONCILED`/`VOID` original must be born `UNRECONCILED` (see
+  `SPEC-copiar-transaccion.md` §6).
 - Files are device-level: the route lives in `WebInputService` (`AppDirHelper`),
   so `ApiRoutesTest` does not cover it; verify on the phone.
 - Web UI preferences are device-level too: the real path is DataStore

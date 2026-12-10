@@ -416,6 +416,10 @@ button:disabled {
   @apply text-[12px] text-muted;
 }
 
+.table .row-action {
+  @apply w-[52px] whitespace-nowrap pr-3 text-right;
+}
+
 .table tr.clickable {
   @apply cursor-pointer;
 }

@@ -20,6 +20,12 @@ presupuestos e informes.
   **divididas** desde paneles laterales. La dividida usa un panel ancho con la
   lista de partes y el editor de la parte seleccionada; los importes van con
   signo y la cuenta queda fija al editar.
+- **Copiar transacción**: el panel de detalle y cada fila de la lista abren el
+  editor precargado desde un movimiento (fecha de hoy, todo editable);
+  guardar crea uno nuevo y cancelar no crea nada. En una dividida las partes
+  nacen sin el `id` del original y la cuenta es editable al copiar. Desde el
+  detalle, `Edit` y `Copy` apilan el editor encima (dos entradas de historial,
+  el detalle sigue debajo): `Esc` y Atrás cierran solo el editor.
 
 - Ficheros: lista de backups/exportaciones del teléfono con tamaño, fecha y
   descarga autenticada (fetch + blob).
@@ -205,6 +211,7 @@ El detalle de una transacción abre una entrada de historial: atrás lo cierra.
 | `?new=1&kind=transfer` / `&kind=split` | Editor de transferencia / dividida |
 | `?new=1&combo=1` | Abre el alta y filtra beneficiarios escribiendo `Ren` |
 | `?edit=simple` / `?edit=split` / `?edit=transfer` | Abre esa transacción en su editor |
+| `?copy=simple` / `?copy=transfer` / `?copy=split` | Abre la copia (editor precargado, fecha de hoy) de la primera transacción de ese tipo, desde su botón de fila |
 | `?new=1&save=1` | Crea una transacción simple de prueba |
 | `?theme=dark` | Tema oscuro (`?theme=light` vuelve al claro) |
 | `?hidden=1` | Tapa totales e importes de transacciones (`?hidden=0` los muestra) |

@@ -47,7 +47,10 @@ import { TransactionEditor } from './components/TransactionEditor'
 import { Transactions } from './components/Transactions'
 
 type Status = 'checking' | 'login' | 'ready'
-type EditorState = { mode: 'create' } | { mode: 'edit'; id: number }
+type EditorState =
+  | { mode: 'create' }
+  | { mode: 'edit'; id: number }
+  | { mode: 'copy'; id: number }
 type TradeEditorState = { mode: 'create' } | { mode: 'edit'; id: number }
 
 const THEME_KEY = STORAGE_KEYS.theme
@@ -386,6 +389,7 @@ export default function App({ initialLocale: initial }: { initialLocale: Locale 
               account={account}
               onNewTransaction={() => setEditor({ mode: 'create' })}
               onEditTransaction={(id) => setEditor({ mode: 'edit', id })}
+              onCopyTransaction={(id) => setEditor({ mode: 'copy', id })}
               onDataChanged={() => refreshData(t`Transaction deleted.`)}
             />
           )
@@ -431,7 +435,7 @@ export default function App({ initialLocale: initial }: { initialLocale: Locale 
       {editor ? (
         <TransactionEditor
           mode={editor.mode}
-          id={editor.mode === 'edit' ? editor.id : undefined}
+          id={editor.mode === 'create' ? undefined : editor.id}
           accounts={accounts}
           defaultAccountId={account?.id ?? accountId ?? accounts[0]?.id ?? 0}
           meta={meta}

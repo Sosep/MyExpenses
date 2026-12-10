@@ -294,6 +294,7 @@ msgstr "Accounts"
 
 #: src/components/AppData.tsx
 #: src/components/Files.tsx
+#: src/components/Transactions.tsx
 msgid "Actions"
 msgstr "Actions"
 
@@ -674,6 +675,29 @@ msgstr "Connecting to My Expenses…"
 #: src/components/reports/BudgetsTab.tsx
 msgid "Consumed"
 msgstr "Consumed"
+
+#: src/components/TransactionEditor.tsx
+#: src/components/TransactionPanel.tsx
+#: src/components/Transactions.tsx
+msgid "Copy"
+msgstr "Copy"
+
+#: src/components/TransactionEditor.tsx
+msgid "Copy split transaction"
+msgstr "Copy split transaction"
+
+#: src/components/TransactionEditor.tsx
+msgid "Copy transaction"
+msgstr "Copy transaction"
+
+#. placeholder {0}: description(transaction)
+#: src/components/Transactions.tsx
+msgid "Copy transaction: {0}"
+msgstr "Copy transaction: {0}"
+
+#: src/components/TransactionEditor.tsx
+msgid "Copy transfer"
+msgstr "Copy transfer"
 
 #: src/components/AccountEditor.tsx
 msgid "Could not create the account."

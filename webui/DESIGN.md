@@ -470,7 +470,18 @@ Filters: [search] [account] [All|Expenses|Income] [Month]
 ```
 
 - La cabecera de mes lleva totales y reparto por categorías; es el "desglose".
-- Fila seleccionada abre el panel de edición; no se navega a otra página.
+- Fila seleccionada abre el panel de detalle; no se navega a otra página.
+- **Copiar transacción**: la última celda de cada fila lleva un botón icono
+  (`IconCopy`, clase `icon-btn`, celda `.row-action`) que **no** abre el detalle
+  (`stopPropagation` en click y en `Enter`/`Espacio`); el panel de detalle
+  ofrece la misma acción como texto `Copy` entre `Edit` y `Delete`. Ambas
+  abren el editor en modo copia precargado con fecha de hoy: guardar crea un
+  movimiento nuevo y cancelar no crea nada. Visible también en móvil, sin
+  token nuevo. Ver `SPEC-copiar-transaccion.md`.
+- Desde el detalle, `Edit` y `Copy` abren el editor **apilado encima** (dos
+  entradas de historial, el detalle sigue debajo); `Esc` y Atrás cierran solo
+  la de arriba. Cerrar el detalle para abrir el editor en el mismo gesto no
+  funciona: `history.back()` es asíncrono y se lleva la entrada nueva.
 - Acciones en lote al seleccionar varias filas (barra contextual).
 - El saldo acumulado se calcula en servidor o se recibe ya calculado; no se
   recalcula sobre la página visible.
@@ -1040,3 +1051,4 @@ src/
 | 2026-11-17 | 1.8 | Lingui EN/ES, selector de idioma, Geist Sans empaquetada, caché TanStack y avisos PWA. |
 | 2026-11-17 | 1.9 | Informes v2 (presets, métodos, todas las cuentas y drill-down), asignaciones por categoría y Tailwind v4 procesando toda la CSS (app.css en la capa components). |
 | 2026-11-18 | 1.10 | Privacidad de importes: dos botones (totales y transacciones), máscara `€ ••••` y `Money`/`useMoney` en todas las pantallas. |
+| 2026-12-10 | 1.11 | Copiar transacción: acción por fila (`IconCopy`) y `Copy` en el detalle; editor precargado con fecha de hoy para los tres tipos (`SPEC-copiar-transaccion.md`). |

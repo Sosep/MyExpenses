@@ -22,6 +22,7 @@
  *   ?view=reports&emptyInvestments=1           no portfolios
  *   ?view=reports&overBudget=1                 a budget over its limit
  *   ?panel=split        open the split transaction detail panel
+ *   ?copy=simple|transfer|split  open the copy editor for that kind
  *   ?theme=dark         toggle dark mode
  *   ?hidden=1           hide totals and transaction amounts (`totals`, `transactions`)
  *   ?hidden=totals      hide only the headline figures
@@ -1278,6 +1279,14 @@ function serveAppIndex(response) {
                 document.querySelector('.kind-choice[data-kind="' + value + '"]')?.click()
               }, 700)
             }
+          }
+          var copy = q.get('copy')
+          if (copy) {
+            setTimeout(function(){ document.querySelector('button[data-view="transactions"]')?.click() }, 250)
+            setTimeout(function(){
+              var kind = copy === 'transfer' ? 'TRANSFER' : copy === 'split' ? 'SPLIT' : 'SIMPLE'
+              document.querySelector('tbody tr[data-kind="' + kind + '"] [data-action="copy-transaction"]')?.click()
+            }, 1000)
           }
           var edit = q.get('edit')
           if (edit) {
@@ -3380,5 +3389,5 @@ createServer(async (request, response) => {
   }
 }).listen(port, '127.0.0.1', () => {
   console.log(`mock web server on http://localhost:${port}/app/`)
-  console.log('QA: ?login=1 ?view=transactions ?view=budgets ?view=files ?panel=split ?new=1 ?edit=split ?theme=dark ?prefs=seed ?metrics=1')
+  console.log('QA: ?login=1 ?view=transactions ?view=budgets ?view=files ?panel=split ?new=1 ?edit=split ?copy=simple ?theme=dark ?prefs=seed ?metrics=1')
 })
