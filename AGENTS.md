@@ -75,6 +75,18 @@ Read this before changing code. Detailed sources:
   account/budget filters. Destructive deletes ask for confirmation. The rail's
   settings button opens it. A category's type is the app's mask (1 expense,
   2 income, 3 neutral) and a child inherits its parent's.
+- Prices: Android's Settings > Data has **Update prices**, which fetches the
+  latest price of every pair the screen lists plus every pair that already has
+  a price, with the source resolved per commodity (the
+  `automaticExchangeRateDownload_<code>` choice when it is configured,
+  otherwise the first relevant provider; a commodity set to disabled is
+  skipped). A pair without any price gets its whole history from the oldest
+  transaction of its commodity in a single time-series request when the source
+  has one (Frankfurter, CoinAPI); OpenExchangeRates and already priced pairs
+  only get the latest price. Each pair fails on its own and the result is a
+  snackbar with the counts and the first error; manual `USER` prices are never
+  overwritten because the source is part of the price key. The web has no such
+  button.
 - Budget filters: `criteria` (categories, payees, methods, tags, states) is read
   and written in the app preference `budgetFilter_<id>`, so a budget created or
   edited from the web is scoped exactly like one from the phone. A filter the web

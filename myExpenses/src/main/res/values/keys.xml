@@ -139,6 +139,7 @@
     <string name="pref_category_currencies_key">category_currencies</string>
     <string name="pref_manage_currencies_key">manage_currencies</string>
     <string name="pref_category_prices_key">category_prices</string>
+    <string name="pref_update_prices_key">update_prices</string>
     <string name="pref_category_account_list_key">category_account_list</string>
 
     <string name="help_licence_gpl">GNU General Public License version 3\nhttp://www.gnu.org/licenses/gpl.html .</string>

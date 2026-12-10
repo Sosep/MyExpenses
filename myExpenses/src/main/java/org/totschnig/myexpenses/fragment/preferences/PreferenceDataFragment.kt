@@ -32,9 +32,12 @@ import org.totschnig.myexpenses.provider.KEY_CURRENCY
 import org.totschnig.myexpenses.provider.TransactionProvider.ACCOUNTS_URI
 import org.totschnig.myexpenses.provider.TransactionProvider.DYNAMIC_CURRENCIES_URI
 import org.totschnig.myexpenses.retrofit.ExchangeRateApi
+import org.totschnig.myexpenses.util.PriceUpdateSummary
 import org.totschnig.myexpenses.util.TextUtils
 import org.totschnig.myexpenses.viewmodel.CurrencyViewModel
 import org.totschnig.myexpenses.viewmodel.data.Currency
+
+private const val ERROR_MESSAGE_MAX_LENGTH = 80
 
 @Keep
 class PreferenceDataFragment : BasePreferenceFragment() {
@@ -136,7 +139,52 @@ class PreferenceDataFragment : BasePreferenceFragment() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                currencyViewModel.usedCurrencies.collect { pairs ->
+                    requirePreference<Preference>(PrefKey.UPDATE_PRICES).isVisible =
+                        pairs.isNotEmpty() || currencyViewModel.hasStoredPrices()
+                }
+            }
+        }
     }
+
+    override fun onPreferenceTreeClick(preference: Preference): Boolean {
+        if (matches(preference, PrefKey.UPDATE_PRICES)) {
+            updatePrices(preference)
+            return true
+        }
+        return super.onPreferenceTreeClick(preference)
+    }
+
+    private fun updatePrices(preference: Preference) {
+        if (updatingPrices) return
+        updatingPrices = true
+        preference.isEnabled = false
+        preferenceActivity.showSnackBarIndefinite(R.string.progress_updating_prices)
+        lifecycleScope.launch {
+            val summary = currencyViewModel.updatePrices()
+            updatingPrices = false
+            preference.isEnabled = true
+            preferenceActivity.dismissSnackBar()
+            preferenceActivity.showSnackBar(summary.message())
+        }
+    }
+
+    private fun PriceUpdateSummary.message(): CharSequence = buildList {
+        if (updated > 0) {
+            add(resources.getQuantityString(R.plurals.price_update_updated, updated, updated))
+        }
+        if (withoutSource > 0) {
+            add(getString(R.string.price_update_without_source, withoutSource))
+        }
+        if (failed > 0) {
+            add(getString(R.string.price_update_failed, failed))
+        }
+        firstError?.let { add(it.take(ERROR_MESSAGE_MAX_LENGTH)) }
+    }.joinToString(separator = " · ").ifEmpty { getString(R.string.price_update_nothing) }
+
+    private var updatingPrices = false
 
     private fun configureCurrenciesForAutomaticFXDownload(
         providers: Set<ExchangeRateApi>,

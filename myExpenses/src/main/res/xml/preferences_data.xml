@@ -95,6 +95,11 @@
     <PreferenceCategory
         android:key="@string/pref_category_prices_key"
         android:title="@string/price_history" />
+    <Preference
+        android:key="@string/pref_update_prices_key"
+        android:summary="@string/pref_update_prices_summary"
+        android:title="@string/pref_update_prices_title"
+        my:isPreferenceVisible="false" />
     <SwitchPreferenceCompat
         android:defaultValue="true"
         android:key="@string/pref_equivalent_amounts_automatic_update_key"

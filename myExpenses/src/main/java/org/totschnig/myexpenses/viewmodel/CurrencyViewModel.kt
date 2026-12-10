@@ -21,8 +21,13 @@ import org.totschnig.myexpenses.model.CommodityType
 import org.totschnig.myexpenses.model.CurrencyEnum
 import org.totschnig.myexpenses.model.CurrencyUnit
 import org.totschnig.myexpenses.provider.KEY_CODE
+import org.totschnig.myexpenses.provider.KEY_COMMODITY
+import org.totschnig.myexpenses.provider.KEY_CURRENCY
 import org.totschnig.myexpenses.provider.TransactionProvider
+import org.totschnig.myexpenses.util.ExchangeRateHandler
 import org.totschnig.myexpenses.util.ICurrencyFormatter
+import org.totschnig.myexpenses.util.PriceUpdateSummary
+import org.totschnig.myexpenses.util.PriceUpdater
 import org.totschnig.myexpenses.util.crashreporting.CrashHandler
 import org.totschnig.myexpenses.viewmodel.data.Currency
 import java.text.Collator
@@ -33,6 +38,18 @@ open class CurrencyViewModel(application: Application) :
 
     @Inject
     lateinit var currencyFormatter: ICurrencyFormatter
+
+    @Inject
+    lateinit var exchangeRateHandler: ExchangeRateHandler
+
+    private val priceUpdater by lazy {
+        PriceUpdater(
+            contentResolver,
+            prefHandler,
+            exchangeRateHandler,
+            getApplication<Application>()
+        )
+    }
 
     private val _updateComplete = MutableStateFlow<Int?>(null)
     val updateComplete: StateFlow<Int?> = _updateComplete.asStateFlow()
@@ -69,6 +86,29 @@ open class CurrencyViewModel(application: Application) :
             currencyContext[it.getString(0)] to currencyContext[it.getString(1)]
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribedWithTimeout, emptyList())
+    }
+
+    /**
+     * Whether any price is stored, also for a pair the data screen does not list.
+     */
+    suspend fun hasStoredPrices(): Boolean = withContext(coroutineDispatcher) {
+        contentResolver.query(
+            TransactionProvider.PRICES_URI,
+            arrayOf(KEY_COMMODITY, KEY_CURRENCY),
+            null,
+            null,
+            null
+        )?.use { it.moveToFirst() } ?: false
+    }
+
+    /**
+     * Fetches the latest price of every pair the data screen knows about. A pair that has no
+     * price yet gets its history from the oldest transaction of its commodity in a single
+     * request, if its source provides time series. Failures are collected per pair so that one
+     * broken source does not abort the run.
+     */
+    suspend fun updatePrices(): PriceUpdateSummary = withContext(coroutineDispatcher) {
+        priceUpdater.update()
     }
 
     val currenciesFromEnum: List<Currency>

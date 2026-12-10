@@ -57,6 +57,7 @@ enum class PrefKey(internal val resId: Int, internal val _key: String?) {
     CATEGORY_CURRENCIES(R.string.pref_category_currencies_key),
     MANAGE_CURRENCIES(R.string.pref_manage_currencies_key),
     CATEGORY_PRICES(R.string.pref_category_prices_key),
+    UPDATE_PRICES(R.string.pref_update_prices_key),
     CATEGORY_ACCOUNT_LIST(R.string.pref_category_account_list_key),
     ACCOUNT_GROUPING(R.string.pref_account_grouping_key),
     PLANNER_CALENDAR_PATH("planner_calendar_path"),
