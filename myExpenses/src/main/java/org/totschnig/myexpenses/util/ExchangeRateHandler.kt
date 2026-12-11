@@ -7,6 +7,7 @@ import org.totschnig.myexpenses.R
 import org.totschnig.myexpenses.db2.Repository
 import org.totschnig.myexpenses.db2.loadPrice
 import org.totschnig.myexpenses.db2.savePrice
+import org.totschnig.myexpenses.model.CommodityType
 import org.totschnig.myexpenses.model.CurrencyContext
 import org.totschnig.myexpenses.model.CurrencyUnit
 import org.totschnig.myexpenses.preference.PrefHandler
@@ -56,15 +57,24 @@ class ExchangeRateHandler(
 
     fun relevantSources(commodity: String): List<ExchangeRateApi> {
         val configuredSources = ExchangeRateApi.configuredSources(prefHandler)
-        return prefHandler.getString("${AUTOMATIC_EXCHANGE_RATE_DOWNLOAD_PREF_KEY_PREFIX}${commodity}")
+        val key = AUTOMATIC_EXCHANGE_RATE_DOWNLOAD_PREF_KEY_PREFIX + commodity
+        val sources = prefHandler.getString(key)
             ?.takeIf { it != SERVICE_DEACTIVATED }
             ?.let { ExchangeRateApi.getByName(it) }
             ?.takeIf { configuredSources.contains(it) }
             ?.let { listOf(it) }
-            ?: ExchangeRateApi.configuredSources(prefHandler).filter {
+            ?: configuredSources.filter {
                 it.isSupported(currencyContext.homeCurrencyString, commodity)
             }
+        return sources.filter { it.isRelevant(commodity) }
     }
+
+    /**
+     * Twelve Data quotes funds and securities, not fiat; the currency sources do not quote them.
+     */
+    private fun ExchangeRateApi.isRelevant(commodity: String) =
+        this != ExchangeRateApi.TwelveData ||
+            currencyContext[commodity].commodityType != CommodityType.FIAT
 
     suspend fun loadFromNetwork(
         source: ExchangeRateApi,

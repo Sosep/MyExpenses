@@ -125,7 +125,11 @@ class PreferenceDataFragment : BasePreferenceFragment() {
             entries = ExchangeRateApi.values.map { it.host }.toTypedArray()
             entryValues = ExchangeRateApi.values.map { it.name }.toTypedArray()
         }
-        arrayOf(ExchangeRateApi.OpenExchangeRates, ExchangeRateApi.CoinApi).forEach {
+        arrayOf(
+            ExchangeRateApi.OpenExchangeRates,
+            ExchangeRateApi.CoinApi,
+            ExchangeRateApi.TwelveData
+        ).forEach {
             requirePreference<Preference>(it.prefKey).summary =
                 getString(R.string.pref_exchange_rates_api_key_summary, it.host)
         }
@@ -190,9 +194,11 @@ class PreferenceDataFragment : BasePreferenceFragment() {
         providers: Set<ExchangeRateApi>,
         currencies: List<CurrencyUnit>,
     ) {
+        // Twelve Data is manual (Update prices); the daily download only lists currency sources.
+        val automaticProviders = providers - ExchangeRateApi.TwelveData
         with(requirePreference<TwoStatePreference>(PrefKey.AUTOMATIC_EXCHANGE_RATE_DOWNLOAD)) {
             isVisible = currencies.isNotEmpty()
-            isEnabled = providers.isNotEmpty()
+            isEnabled = automaticProviders.isNotEmpty()
             summary = ContribFeature.AUTOMATIC_FX_DOWNLOAD.requiresInfo(requireActivity())
             onPreferenceChangeListener = OnPreferenceChangeListener { _, newValue ->
                 if (newValue as Boolean) {
@@ -217,9 +223,10 @@ class PreferenceDataFragment : BasePreferenceFragment() {
                 ListPreference(requireContext()).apply {
                     key = "${AUTOMATIC_EXCHANGE_RATE_DOWNLOAD_PREF_KEY_PREFIX}${it.code}"
                     title = viewModel.currencyContext[it.code].description
-                    entries = arrayOf(getString(R.string.disabled)) + providers.map { it.host }
-                        .toTypedArray()
-                    entryValues = arrayOf(SERVICE_DEACTIVATED) + providers.map { it.name }.toTypedArray()
+                    entries = arrayOf(getString(R.string.disabled)) +
+                        automaticProviders.map { it.host }.toTypedArray()
+                    entryValues = arrayOf(SERVICE_DEACTIVATED) +
+                        automaticProviders.map { it.name }.toTypedArray()
                     setDefaultValue(SERVICE_DEACTIVATED)
                     setSummaryProvider(SimpleSummaryProvider.getInstance())
                     addPreference(this)
@@ -257,7 +264,11 @@ class PreferenceDataFragment : BasePreferenceFragment() {
         source.isSupported(currency, homeCurrency)
 
     private fun configureExchangeRatesPreference(providers: Set<ExchangeRateApi>) {
-        arrayOf(ExchangeRateApi.OpenExchangeRates, ExchangeRateApi.CoinApi).forEach {
+        arrayOf(
+            ExchangeRateApi.OpenExchangeRates,
+            ExchangeRateApi.CoinApi,
+            ExchangeRateApi.TwelveData
+        ).forEach {
             requirePreference<Preference>(it.prefKey).isVisible = providers.contains(it)
         }
     }

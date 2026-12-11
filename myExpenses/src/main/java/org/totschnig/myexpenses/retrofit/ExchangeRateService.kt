@@ -7,9 +7,19 @@ import org.totschnig.myexpenses.preference.PrefKey
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+
+private const val TWELVE_DATA_MIN_INTERVAL_MILLIS = 7_500L
+private const val TWELVE_DATA_RETRY_MILLIS = 60_000L
+private const val MILLIS_PER_SECOND = 1_000L
+private const val NANOS_PER_MILLI = 1_000_000L
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private val ISIN_PATTERN = Regex("^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 sealed class ExchangeRateSource(val name: String) {
     object User : ExchangeRateSource("user")
@@ -63,7 +73,7 @@ sealed class ExchangeRateApi(val id: Int, name: String, val host: String) :
         fun getByName(name: String) = values.first { it.name == name }
 
         val values
-            get() = arrayOf(Frankfurter, OpenExchangeRates, CoinApi)
+            get() = arrayOf(Frankfurter, OpenExchangeRates, CoinApi, TwelveData)
 
         fun configuredSources(prefHandler: PrefHandler) =
             configuredSources(prefHandler.getStringSet(PrefKey.EXCHANGE_RATE_PROVIDER))
@@ -155,16 +165,35 @@ sealed class ExchangeRateApi(val id: Int, name: String, val host: String) :
     ) {
         override fun extractError(body: ResponseBody): String? = extractJsonError(body, "error")
     }
+
+    data object TwelveData : SourceWithApiKey(
+        prefKey = PrefKey.TWELVE_DATA_API_KEY,
+        host = "twelvedata.com",
+        id = R.id.TWELVE_DATA_ID,
+        name = "TWELVEDATA"
+    ) {
+        override fun extractError(body: ResponseBody): String? = extractJsonError(body, "message")
+    }
 }
 
 class MissingApiKeyException(val source: ExchangeRateApi.SourceWithApiKey) :
     java.lang.IllegalStateException("${source.prefKey.name} not configured")
 
+/**
+ * Coalesces the exchange rate providers; the per provider branches and their conversion helpers
+ * live together on purpose, so the function count is higher than the default threshold.
+ */
+@Suppress("TooManyFunctions")
 class ExchangeRateService(
     private val frankfurter: Frankfurter,
     private val openExchangeRates: OpenExchangeRates,
     private val coinApi: CoinApi,
+    private val twelveData: TwelveData,
+    private val twelveDataIntervalMillis: Long = TWELVE_DATA_MIN_INTERVAL_MILLIS
 ) {
+
+    private val twelveDataMutex = Mutex()
+    private var lastTwelveDataCallNanos = 0L
 
     /**
      * Load the values of 1 unit of each symbol expressed in base
@@ -213,6 +242,8 @@ class ExchangeRateService(
                         ?: throw IOException("Unable to retrieve data $symbol"))
                 }
             }
+
+            ExchangeRateApi.TwelveData -> throw UnsupportedOperationException()
         }
     } catch (e: HttpException) {
         throw source.convertError(e)
@@ -270,6 +301,11 @@ class ExchangeRateService(
                 //day then the requested one
                 date to result.rate
             }
+
+            ExchangeRateApi.TwelveData -> {
+                requireNotNull(apiKey)
+                twelveDataRate(apiKey, date, today, base, symbol)
+            }
         }
     } catch (e: HttpException) {
         throw source.convertError(e)
@@ -325,11 +361,164 @@ class ExchangeRateService(
                     date.toLocalDate() to rate
                 } to null
             }
+
+            ExchangeRateApi.TwelveData ->
+                twelveDataTimeSeries(apiKey, start, end, base, symbol) to null
         }
     } catch (e: HttpException) {
         throw source.convertError(e)
     }
+
+    private suspend fun twelveDataRate(
+        apiKey: String,
+        date: LocalDate,
+        today: LocalDate,
+        base: String,
+        symbol: String
+    ): Pair<LocalDate, Double> {
+        val result = withTwelveDataSlot {
+            twelveData.getEod(
+                isin = base.takeIf(::isIsin),
+                symbol = base.takeIf { !isIsin(it) },
+                date = date.takeIf { it < today },
+                apiKey = apiKey
+            )
+        }
+        val close = result.close?.toDoubleOrNull()
+            ?: throw twelveDataFailure(base, result.message)
+        val quoteCurrency = result.currency ?: symbol
+        val providerDate = result.datetime ?: date
+        val value = if (quoteCurrency == symbol) {
+            close
+        } else {
+            close * frankfurterRate(providerDate, quoteCurrency, symbol)
+        }
+        return providerDate to value
+    }
+
+    private fun twelveDataFailure(base: String, message: String?) =
+        IOException(message ?: "Unable to retrieve data for $base")
+
+    private suspend fun twelveDataTimeSeries(
+        apiKey: String?,
+        start: LocalDate,
+        end: LocalDate,
+        base: String,
+        symbol: String
+    ): List<Pair<LocalDate, Double>> {
+        requireNotNull(apiKey)
+        val result = withTwelveDataSlot {
+            twelveData.getTimeSeries(
+                isin = base.takeIf(::isIsin),
+                symbol = base.takeIf { !isIsin(it) },
+                interval = "1day",
+                startDate = start,
+                endDate = end,
+                apiKey = apiKey
+            )
+        }
+        val values = result.values.orEmpty()
+        if (result.status == "error" || values.isEmpty()) {
+            throw twelveDataFailure(base, result.message)
+        }
+        val series = values.mapNotNull { value ->
+            val valueDate = value.datetime
+            val close = value.close?.toDoubleOrNull()
+            if (valueDate == null || close == null) null else valueDate to close
+        }
+        if (series.size != values.size) {
+            throw twelveDataFailure(base, result.message)
+        }
+        val quoteCurrency = result.meta?.currency ?: symbol
+        val rates = if (quoteCurrency == symbol) {
+            emptyMap()
+        } else {
+            frankfurterSeries(start, end, quoteCurrency, symbol)
+        }
+        return series.map { (valueDate, close) ->
+            valueDate to if (quoteCurrency == symbol) {
+                close
+            } else {
+                close * rateForDate(rates, valueDate, quoteCurrency, symbol)
+            }
+        }.sortedBy { it.first }
+    }
+
+    /**
+     * Twelve Data allows a limited number of credits per minute on the free plan, so calls are
+     * spaced; a 429 is retried once after the delay it asks for.
+     */
+    private suspend fun <T> withTwelveDataSlot(block: suspend () -> T): T =
+        twelveDataMutex.withLock {
+            val elapsed = (System.nanoTime() - lastTwelveDataCallNanos) / NANOS_PER_MILLI
+            val wait = twelveDataIntervalMillis - elapsed
+            if (wait > 0) delay(wait)
+            try {
+                retryOnTooManyRequests(block)
+            } finally {
+                lastTwelveDataCallNanos = System.nanoTime()
+            }
+        }
+
+    private suspend fun <T> retryOnTooManyRequests(block: suspend () -> T): T = try {
+        block()
+    } catch (e: HttpException) {
+        if (e.code() != HTTP_TOO_MANY_REQUESTS) throw e
+        delay(retryAfterMillis(e) ?: TWELVE_DATA_RETRY_MILLIS)
+        block()
+    }
+
+    private fun retryAfterMillis(e: HttpException): Long? = e.response()
+        ?.headers()
+        ?.get("Retry-After")
+        ?.toLongOrNull()
+        ?.times(MILLIS_PER_SECOND)
+
+    /**
+     * Value of one unit of [base] expressed in [symbol], from the ECB rates.
+     */
+    private suspend fun frankfurterRate(
+        date: LocalDate,
+        base: String,
+        symbol: String
+    ): Double = try {
+        val result = if (date < LocalDate.now()) {
+            frankfurter.getHistorical(date, symbol, base)
+        } else {
+            frankfurter.getLatest(symbol, base)
+        }
+        result.rates[symbol] ?: throw IOException("Unable to convert $base to $symbol")
+    } catch (e: HttpException) {
+        throw IOException("Unable to convert $base to $symbol", e)
+    }
+
+    private suspend fun frankfurterSeries(
+        start: LocalDate,
+        end: LocalDate,
+        base: String,
+        symbol: String
+    ): Map<LocalDate, Double> = try {
+        frankfurter.getTimeSeries(start, end, symbol, base).rates.mapValues { (_, rates) ->
+            rates[symbol] ?: throw IOException("Unable to convert $base to $symbol")
+        }
+    } catch (e: HttpException) {
+        throw IOException("Unable to convert $base to $symbol", e)
+    }
+
+    /**
+     * Rate of [date], or of the closest earlier day when the ECB did not publish (holidays).
+     */
+    private fun rateForDate(
+        rates: Map<LocalDate, Double>,
+        date: LocalDate,
+        base: String,
+        symbol: String
+    ): Double = rates[date]
+        ?: rates.keys.filter { it < date }.maxOrNull()?.let { rates.getValue(it) }
+        ?: throw IOException("Unable to convert $base to $symbol for $date")
 }
+
+private fun isIsin(code: String) = ISIN_PATTERN.matches(code)
 
 // Helper function to get all dates in a range (inclusive)
 fun getDatesBetween(startDate: LocalDate, endDate: LocalDate, except: Collection<LocalDate>): List<LocalDate> {

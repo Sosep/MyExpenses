@@ -128,7 +128,10 @@ class DailyExchangeRateDownloadService(context: Context, workerParameters: Worke
                 val currency = it.getString(0)
                 prefHandler.getString("${AUTOMATIC_EXCHANGE_RATE_DOWNLOAD_PREF_KEY_PREFIX}${currency}")
                     ?.takeIf { it != SERVICE_DEACTIVATED }
-                    ?.let { ExchangeRateApi.getByName(it) to currency }
+                    ?.let { ExchangeRateApi.getByName(it) }
+                    // Twelve Data is manual (Update prices); the daily download stays on currencies.
+                    ?.takeIf { it != ExchangeRateApi.TwelveData }
+                    ?.let { it to currency }
             }
             ?.filterNotNull()
             ?.groupBy({ it.first }, { it.second })

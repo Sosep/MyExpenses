@@ -85,6 +85,10 @@
             android:key="@string/pref_coin_api_api_key_key"
             android:title="CoinApi API Key"
             my:isPreferenceVisible="false" />
+        <EditTextPreference
+            android:key="@string/pref_twelve_data_api_key_key"
+            android:title="Twelve Data API Key"
+            my:isPreferenceVisible="false" />
         <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="@string/pref_automatic_exchange_rate_download_key"

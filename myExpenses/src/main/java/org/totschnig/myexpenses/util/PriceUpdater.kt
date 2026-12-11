@@ -34,10 +34,9 @@ class PriceUpdater(
     suspend fun update(): PriceUpdateSummary = try {
         val today = LocalDate.now()
         val priced = loadPricedPairs()
-        val configuredSources = ExchangeRateApi.configuredSources(prefHandler)
         val outcomes: List<PriceUpdateOutcome> =
             buildPriceUpdateUniverse(loadUsedPairs(), priced).map { pair ->
-                val source = resolveSource(pair.commodity, configuredSources)
+                val source = resolveSource(pair.commodity)
                     ?: return@map PriceUpdateOutcome.WithoutSource
                 try {
                     loadPrice(pair, source, today, backfill = pair !in priced)
@@ -80,18 +79,12 @@ class PriceUpdater(
      * The per commodity choice of the automatic download wins when it is configured and enabled;
      * otherwise the first relevant source is used. A commodity that is switched off is skipped.
      */
-    private fun resolveSource(
-        commodity: String,
-        configuredSources: Set<ExchangeRateApi>
-    ): ExchangeRateApi? {
+    private fun resolveSource(commodity: String): ExchangeRateApi? {
         val preference = prefHandler.getString(
             AUTOMATIC_EXCHANGE_RATE_DOWNLOAD_PREF_KEY_PREFIX + commodity
         )
         if (preference == SERVICE_DEACTIVATED) return null
-        return preference
-            ?.let { runCatching { ExchangeRateApi.getByName(it) }.getOrNull() }
-            ?.takeIf { configuredSources.contains(it) }
-            ?: exchangeRateHandler.relevantSources(commodity).firstOrNull()
+        return exchangeRateHandler.relevantSources(commodity).firstOrNull()
     }
 
     private fun loadPricedPairs(): Set<PricePair> = contentResolver.query(

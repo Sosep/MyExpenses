@@ -1,7 +1,8 @@
 # Spec: Actualizar precios desde Datos — V1
 
-Estado: **implementado**. Sustituye a `SPEC-precios-twelve-data.md`, que queda
-diferida.
+Estado: **implementado**. Esta V1 no añade proveedor: usa las fuentes ya
+configuradas. El delta `SPEC-precios-twelve-data.md` añade Twelve Data para
+fondos y valores.
 
 ## Supuestos (confirmados)
 
@@ -187,9 +188,8 @@ exchangeRateHandler.loadFromNetwork(source, LocalDate.now(), commodity.code, bas
 
 ## Out of Scope (Deferred)
 
-- Proveedor Twelve Data (y su mapeo/conversión): spec separada ya escrita
-  (`SPEC-precios-twelve-data.md`), para cuando se quieran valores/cripto
-  con API propia más allá de CoinAPI.
+- Proveedores nuevos para valores y cripto más allá de CoinAPI: fuera de esta
+  V1, que se limita a las fuentes ya configuradas.
 - Rellenar huecos históricos en pares que ya tienen precios desde este
   botón (sigue disponible por activo en `PriceHistory`), y pedir históricos
   a fuentes sin endpoint de series (OpenExchangeRates: una petición por día).

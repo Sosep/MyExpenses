@@ -18,6 +18,7 @@ import org.totschnig.myexpenses.retrofit.ExchangeRateService
 import org.totschnig.myexpenses.retrofit.Frankfurter
 import org.totschnig.myexpenses.retrofit.OpenExchangeRates
 import org.totschnig.myexpenses.retrofit.RoadmapService
+import org.totschnig.myexpenses.retrofit.TwelveData
 import org.totschnig.myexpenses.util.DelegatingSocketFactory
 import org.totschnig.myexpenses.util.crashreporting.CrashHandler
 import org.totschnig.myexpenses.viewmodel.repository.RoadmapRepository.Companion.ROADMAP_URL
@@ -158,11 +159,27 @@ open class NetworkModule {
         @JvmStatic
         @Provides
         @Singleton
+        fun provideTwelveData(
+            builder: OkHttpClient.Builder,
+            converterFactory: GsonConverterFactory
+        ): TwelveData {
+            val retrofit = Retrofit.Builder()
+                .baseUrl("https://api.twelvedata.com/")
+                .addConverterFactory(converterFactory)
+                .client(builder.build())
+                .build()
+            return retrofit.create(TwelveData::class.java)
+        }
+
+        @JvmStatic
+        @Provides
+        @Singleton
         fun provideExchangeRateService(
             api1: Frankfurter,
             api2: OpenExchangeRates,
-            api3: CoinApi
-        ) = ExchangeRateService(api1, api2, api3)
+            api3: CoinApi,
+            api4: TwelveData
+        ) = ExchangeRateService(api1, api2, api3, api4)
 
         @JvmStatic
         @Provides

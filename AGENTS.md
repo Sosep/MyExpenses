@@ -82,11 +82,17 @@ Read this before changing code. Detailed sources:
   otherwise the first relevant provider; a commodity set to disabled is
   skipped). A pair without any price gets its whole history from the oldest
   transaction of its commodity in a single time-series request when the source
-  has one (Frankfurter, CoinAPI); OpenExchangeRates and already priced pairs
-  only get the latest price. Each pair fails on its own and the result is a
-  snackbar with the counts and the first error; manual `USER` prices are never
-  overwritten because the source is part of the price key. The web has no such
-  button.
+  has one (Frankfurter, CoinAPI, Twelve Data); OpenExchangeRates and already
+  priced pairs only get the latest price. Each pair fails on its own and the
+  result is a snackbar with the counts and the first error; manual `USER`
+  prices are never overwritten because the source is part of the price key.
+  The web has no such button. **Twelve Data** (`twelvedata.com`, own key in
+  Settings > Data, never embedded) is the source for funds and securities:
+  the asset `code` is sent as `isin` when it looks like one and as `symbol`
+  otherwise, the quote currency of the instrument is converted to the pair's
+  base with Frankfurter, and calls are spaced to respect the free plan's
+  credit limit (a 429 waits for `Retry-After` and retries once). It is never
+  offered for fiat and the daily automatic download stays currency-only.
 - Budget filters: `criteria` (categories, payees, methods, tags, states) is read
   and written in the app preference `budgetFilter_<id>`, so a budget created or
   edited from the web is scoped exactly like one from the phone. A filter the web

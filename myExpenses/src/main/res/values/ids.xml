@@ -224,6 +224,7 @@
     <item name="SELECT_SOURCE_MENU_ID" type="id" />
     <item name="FRANKFURTER_ID" type="id" />
     <item name="COIN_API_ID" type="id" />
+    <item name="TWELVE_DATA_ID" type="id" />
     <item name="OPENEXCHANGERATES_ID" type="id" />
     <item name="CLEAR_FILTER_COMMAND" type="id" />
     <item name="BALANCE_SHEET_COMMAND" type="id" />

@@ -182,6 +182,7 @@ enum class PrefKey(internal val resId: Int, internal val _key: String?) {
     ENCRYPT_DATABASE_INFO(R.string.pref_encrypt_database_info_key),
     ONBOARDING_COMPLETED("onboarding_completed"),
     COIN_API_API_KEY(R.string.pref_coin_api_api_key_key),
+    TWELVE_DATA_API_KEY(R.string.pref_twelve_data_api_key_key),
     BACKUP_FILE_PREFIX(R.string.pref_backup_file_prefix_key),
     AUTO_BACKUP_UNENCRYPTED_INFO(R.string.pref_auto_backup_unencrypted_info_key),
     OPTIMIZE_PICTURE(R.string.pref_optimize_picture_key),
