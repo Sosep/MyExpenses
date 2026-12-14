@@ -12,7 +12,7 @@ import { LineChart } from '../LineChart'
 import type { LineSeries } from '../LineChart'
 import { Card } from './shared'
 
-export type BalanceMode = 'total' | 'perAccount'
+export type BalanceMode = 'assetsDebts' | 'perAccount'
 type Granularity = 'auto' | 'day' | 'week' | 'month'
 
 const COLORS = ['var(--cat-1)', 'var(--cat-2)', 'var(--cat-3)', 'var(--cat-4)', 'var(--cat-5)']
@@ -106,24 +106,57 @@ export function BalanceCard({
     data.data?.accounts.filter((entry) => entry.currency === activeCurrency) ?? []
   // The summary describes exactly the max six series the chart draws.
   const chartedAccounts = visibleAccounts.slice(0, 6)
+  // Assets/debts replaces the old single Total line (decided in
+  // SPEC-patrimonio-cuentas): assets and debts are magnitudes, so debts
+  // are drawn negated against the same axis and the net is their sum.
   const series: LineSeries[] =
-    mode === 'total'
-      ? total
+    mode === 'assetsDebts'
+      ? total && total.series.some((point) => point.assetsMinor != null)
         ? [
             {
-              key: `total-${total.currency}`,
-              label: t`${plural(visibleAccounts.length, {
-                one: 'Total of # account',
-                other: 'Total of # accounts',
-              })}`,
+              key: `assets-${total.currency}`,
+              label: t`Assets`,
               color: COLORS[0],
+              points: total.series.map((point) => ({
+                date: point.date,
+                valueMinor: point.assetsMinor ?? 0,
+              })),
+            },
+            {
+              key: `debts-${total.currency}`,
+              label: t`Debts`,
+              color: COLORS[2],
+              points: total.series.map((point) => ({
+                date: point.date,
+                valueMinor: -(point.debtsMinor ?? 0),
+              })),
+            },
+            {
+              key: `net-${total.currency}`,
+              label: t`Net`,
+              color: COLORS[1],
               points: total.series.map((point) => ({
                 date: point.date,
                 valueMinor: point.balanceMinor,
               })),
             },
           ]
-        : []
+        : total
+          ? [
+              {
+                key: `total-${total.currency}`,
+                label: t`${plural(visibleAccounts.length, {
+                  one: 'Total of # account',
+                  other: 'Total of # accounts',
+                })}`,
+                color: COLORS[0],
+                points: total.series.map((point) => ({
+                  date: point.date,
+                  valueMinor: point.balanceMinor,
+                })),
+              },
+            ]
+          : []
       : chartedAccounts.map((entry, index) => ({
           key: String(entry.id),
           label: `${entry.label} (${entry.currency})`,
@@ -135,15 +168,12 @@ export function BalanceCard({
         }))
 
   const startBalance =
-    mode === 'total'
+    mode === 'assetsDebts'
       ? (total?.startBalanceMinor ?? 0)
       : chartedAccounts.reduce((sum, entry) => sum + entry.startBalanceMinor, 0)
-  const lastPoint = series[0]?.points[series[0].points.length - 1]
-  // In By-account mode the closing figure is the sum of the same accounts the
-  // chart draws, not only the first series.
   const endBalance =
-    mode === 'total'
-      ? (lastPoint?.valueMinor ?? startBalance)
+    mode === 'assetsDebts'
+      ? (total?.series.at(-1)?.balanceMinor ?? startBalance)
       : sumLastBalances(chartedAccounts)
   const change = endBalance - startBalance
   const changePercent = startBalance !== 0 ? (change / Math.abs(startBalance)) * 100 : null
@@ -166,11 +196,11 @@ export function BalanceCard({
         <div className="segmented" role="group" aria-label={t`Scope`}>
           <button
             type="button"
-            className={mode === 'total' ? 'active' : ''}
-            aria-pressed={mode === 'total'}
-            onClick={() => onMode('total')}
+            className={mode === 'assetsDebts' ? 'active' : ''}
+            aria-pressed={mode === 'assetsDebts'}
+            onClick={() => onMode('assetsDebts')}
           >
-            {t`Total`}
+            {t`Assets and debts`}
           </button>
           <button
             type="button"

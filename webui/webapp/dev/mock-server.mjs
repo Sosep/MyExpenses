@@ -543,6 +543,7 @@ const UI_PREFERENCE_FIELDS = [
   'reportType',
   'reportAllAccounts',
   'reportTab',
+  'reportFlowType',
   'reportPeriod',
   'reportCustomFrom',
   'reportCustomTo',
@@ -568,7 +569,8 @@ const UI_PREFERENCE_ENUMS = {
   reportRange: ['month', 'last3', 'year'],
   reportBreakdown: ['category', 'payee', 'tag', 'method'],
   reportType: ['expense', 'income', 'both'],
-  reportTab: ['summary', 'expenses', 'income', 'accounts', 'investments', 'budgets'],
+  reportTab: ['summary', 'flows', 'expenses', 'income', 'accounts', 'investments', 'budgets'],
+  reportFlowType: ['expense', 'income', 'both'],
   reportPeriod: ['week', 'month', 'quarter', 'year', 'lastYear', 'custom'],
   reportCompare: ['none', 'previous'],
   reportBalanceRange: ['m1', 'm3', 'm6', 'y1', 'y2', 'y5', 'all', 'custom'],
@@ -2879,6 +2881,40 @@ createServer(async (request, response) => {
       const by = url.searchParams.get('by') ?? 'category'
       const type = url.searchParams.get('type') ?? 'expense'
       const groupId = Number(url.searchParams.get('id') ?? 0)
+      // No group: the movements of one account in the range, transfers
+      // included (the Patrimonio drill-down), like the real API.
+      if (!url.searchParams.has('by') && !url.searchParams.has('id')) {
+        const accountRaw = url.searchParams.get('accountId')
+        const accountId = Number(accountRaw)
+        if (accountRaw === 'all' || !Number.isInteger(accountId) || accountId <= 0) {
+          return sendJson(response, 400, {
+            error: 'invalid_filter',
+            message: 'accountId must be a specific account without by/id',
+          })
+        }
+        const rangeType = url.searchParams.get('type') ?? 'both'
+        const rangeMatches = (item) =>
+          rangeType === 'both' ||
+          (rangeType === 'income' ? item.amountMinor > 0 : item.amountMinor < 0)
+        const limit = Number(url.searchParams.get('limit') ?? 100)
+        const offset = Number(url.searchParams.get('offset') ?? 0)
+        const rangeRows = transactions
+          .filter(
+            (item) =>
+              item.accountId === accountId &&
+              item.date >= from &&
+              item.date <= to &&
+              item.crStatus !== 'VOID' &&
+              rangeMatches(item),
+          )
+          .map((item) => ({ ...item, splitParts: null }))
+        return sendJson(response, 200, {
+          items: rangeRows.slice(offset, offset + limit),
+          total: rangeRows.length,
+          limit,
+          offset,
+        })
+      }
       const matchesType = (item) =>
         type === 'both' || (type === 'income' ? item.amountMinor > 0 : item.amountMinor < 0)
       const parents = transactions.filter(
@@ -2980,9 +3016,18 @@ createServer(async (request, response) => {
       const totals = [...new Set(series.map((entry) => entry.currency))].map((currency) => {
         const matching = series.filter((entry) => entry.currency === currency)
         const points = new Map()
+        const assets = new Map()
+        const debts = new Map()
         for (const entry of matching) {
           for (const point of entry.series) {
             points.set(point.date, (points.get(point.date) ?? 0) + point.balanceMinor)
+            if (point.balanceMinor >= 0) {
+              assets.set(point.date, (assets.get(point.date) ?? 0) + point.balanceMinor)
+              if (!debts.has(point.date)) debts.set(point.date, 0)
+            } else {
+              debts.set(point.date, (debts.get(point.date) ?? 0) - point.balanceMinor)
+              if (!assets.has(point.date)) assets.set(point.date, 0)
+            }
           }
         }
         return {
@@ -2991,7 +3036,12 @@ createServer(async (request, response) => {
           startBalanceMinor: matching.reduce((sum, entry) => sum + entry.startBalanceMinor, 0),
           periodIncomeMinor: matching.reduce((sum, entry) => sum + entry.periodIncomeMinor, 0),
           periodExpensesMinor: matching.reduce((sum, entry) => sum + entry.periodExpensesMinor, 0),
-          series: [...points.entries()].map(([date, balanceMinor]) => ({ date, balanceMinor })),
+          series: [...points.entries()].map(([date, balanceMinor]) => ({
+            date,
+            balanceMinor,
+            assetsMinor: assets.get(date) ?? 0,
+            debtsMinor: debts.get(date) ?? 0,
+          })),
         }
       })
       if (url.searchParams.get('mixedCurrency') === '1' || qaFlags.mixedCurrency) {
@@ -3002,10 +3052,15 @@ createServer(async (request, response) => {
           startBalanceMinor: 50000,
           periodIncomeMinor: 10000,
           periodExpensesMinor: -5000,
-          series: series[0].series.map((point) => ({
-            date: point.date,
-            balanceMinor: Math.round(point.balanceMinor * 104) / 100 + 50000,
-          })),
+          series: series[0].series.map((point) => {
+            const balanceMinor = Math.round(point.balanceMinor * 104) / 100 + 50000
+            return {
+              date: point.date,
+              balanceMinor,
+              assetsMinor: Math.max(balanceMinor, 0),
+              debtsMinor: Math.max(-balanceMinor, 0),
+            }
+          }),
         })
         if (!series.some((entry) => entry.currency === 'USD')) {
           series.push({
@@ -3045,6 +3100,158 @@ createServer(async (request, response) => {
       })
     }
 
+    if (path === '/api/v1/reports/budget-variance') {
+      const from = url.searchParams.get('from') ?? ''
+      const to = url.searchParams.get('to') ?? ''
+      const accountRaw = url.searchParams.get('accountId')
+      const accountId =
+        accountRaw === null || accountRaw === 'all' ? null : Number(accountRaw)
+      const parseDay = (iso) => {
+        const [y, m, d] = iso.split('-').map(Number)
+        return new Date(Date.UTC(y, m - 1, d))
+      }
+      const formatDay = (date) => date.toISOString().slice(0, 10)
+      // Complete calendar months inside the range; partial months never
+      // prorate a budget (the real API follows the same rule).
+      const completeMonths = []
+      if (from && to && from <= to) {
+        let cursor = new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, 1))
+        if (formatDay(cursor) < from) cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+        while (true) {
+          const monthStart = new Date(cursor)
+          const monthEnd = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0))
+          if (formatDay(monthEnd) > to) break
+          completeMonths.push({ start: formatDay(monthStart), end: formatDay(monthEnd) })
+          cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+        }
+      }
+      if (completeMonths.length === 0) return sendJson(response, 200, [])
+      const multiplier = completeMonths.length
+      const result = []
+      for (const budget of budgets) {
+        if (budget.grouping !== 'MONTH') continue
+        if (accountId !== null && budget.accountId !== accountId) continue
+        const progress = budgetProgresses[budget.id] ?? {
+          allocated: budget.allocationMinor ?? 0,
+          spent: 0,
+        }
+        const fixtureRows = budgetBreakdowns[budget.id] ?? []
+        const leavesSpent = fixtureRows
+          .filter((row) => !fixtureRows.some((other) => other.parentId === row.categoryId))
+          .reduce((total, row) => total + row.spentMinor, 0)
+        const spentTotal = progress.spent * multiplier
+        result.push({
+          budgetId: budget.id,
+          title: budget.title,
+          accountId: budget.accountId,
+          currency: budget.currency,
+          fractionDigits: budget.fractionDigits,
+          grouping: budget.grouping,
+          periodStart: completeMonths[0].start,
+          periodEnd: completeMonths.at(-1).end,
+          allocatedMinor: progress.allocated * multiplier,
+          spentMinor: spentTotal,
+          remainingMinor: (progress.allocated - progress.spent) * multiplier,
+          unaccountedMinor: spentTotal - leavesSpent * multiplier,
+          categories: fixtureRows.map((row) => ({
+            categoryId: row.categoryId,
+            label: row.label,
+            level: row.level,
+            parentId: row.parentId,
+            allocatedMinor: row.allocatedMinor * multiplier,
+            spentMinor: row.spentMinor * multiplier,
+            varianceMinor:
+              (row.allocatedMinor - row.spentMinor) * multiplier,
+            share:
+              spentTotal > 0
+                ? Math.round((row.spentMinor * multiplier * 10000) / spentTotal) / 100
+                : 0,
+          })),
+        })
+      }
+      return sendJson(response, 200, result)
+    }
+
+    if (path === '/api/v1/reports/annual') {
+      const to = url.searchParams.get('to') ?? ''
+      const accountRaw = url.searchParams.get('accountId')
+      const all = accountRaw === 'all' || accountRaw === null || Number(accountRaw) === 0
+      const endDate = to ? new Date(`${to}T00:00:00`) : new Date()
+      const first = new Date(endDate.getFullYear(), endDate.getMonth() - 11, 1)
+      const months = []
+      let totalIncome = 0
+      let totalExpenses = 0
+      let totalCount = 0
+      let totalBudget = 0
+      let anyBudget = false
+      for (let index = 0; index < 12; index++) {
+        const monthStart = new Date(first.getFullYear(), first.getMonth() + index, 1)
+        const monthEnd = new Date(first.getFullYear(), first.getMonth() + index + 1, 0)
+        const startIso = `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}-01`
+        const endIso = `${monthEnd.getFullYear()}-${String(monthEnd.getMonth() + 1).padStart(2, '0')}-${String(monthEnd.getDate()).padStart(2, '0')}`
+        const monthItems = transactions.filter(
+          (item) =>
+            item.date >= startIso &&
+            item.date <= endIso &&
+            !item.transferPeerId &&
+            item.crStatus !== 'VOID' &&
+            (all || item.accountId === Number(accountRaw)),
+        )
+        const flowRows = monthItems.flatMap((item) =>
+          item.kind === 'SPLIT' ? transactionSplitParts(item) : [item],
+        )
+        const income = flowRows
+          .filter((item) => item.amountMinor > 0)
+          .reduce((total, item) => total + item.amountMinor, 0)
+        const expenses = flowRows
+          .filter((item) => item.amountMinor < 0)
+          .reduce((total, item) => total + item.amountMinor, 0)
+        const monthly = budgets.filter(
+          (budget) =>
+            budget.grouping === 'MONTH' &&
+            budget.currency === 'EUR' &&
+            (all || budget.accountId === Number(accountRaw)),
+        )
+        const budgetAllocated =
+          monthly.length > 0
+            ? monthly.reduce((total, budget) => total + (budget.allocationMinor ?? 0), 0)
+            : null
+        if (budgetAllocated !== null) {
+          anyBudget = true
+          totalBudget += budgetAllocated
+        }
+        totalIncome += income
+        totalExpenses += expenses
+        totalCount += monthItems.length
+        months.push({
+          month: startIso.slice(0, 7),
+          incomeMinor: income,
+          expensesMinor: expenses,
+          netMinor: income + expenses,
+          count: monthItems.length,
+          ...(budgetAllocated !== null ? { budgetAllocatedMinor: budgetAllocated } : {}),
+        })
+      }
+      return sendJson(response, 200, {
+        accountId: all ? 0 : Number(accountRaw),
+        from: `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`,
+        to,
+        currency: 'EUR',
+        fractionDigits: 2,
+        months,
+        totals: {
+          incomeMinor: totalIncome,
+          expensesMinor: totalExpenses,
+          netMinor: totalIncome + totalExpenses,
+          count: totalCount,
+          avgMonthlyIncomeMinor: Math.trunc(totalIncome / 12),
+          avgMonthlyExpensesMinor: Math.trunc(totalExpenses / 12),
+          avgMonthlyNetMinor: Math.trunc((totalIncome + totalExpenses) / 12),
+          ...(anyBudget ? { budgetAllocatedMinor: totalBudget } : {}),
+        },
+      })
+    }
+
     if (path === '/api/v1/reports/investments') {
       return sendJson(response, 200, mockInvestments(url))
     }
@@ -3054,20 +3261,85 @@ createServer(async (request, response) => {
       const to = url.searchParams.get('to') ?? ''
       const accountId = url.searchParams.get('accountId')
       const all = accountId === 'all' || accountId === null || Number(accountId) === 0
+      // Same criteria as the transaction list: branch for categories, OR
+      // inside a dimension and AND across, applied before aggregating so
+      // the KPI narrows with the visible filter.
+      const idSet = (name) =>
+        new Set(
+          url.searchParams
+            .getAll(name)
+            .flatMap((value) => value.split(','))
+            .map(Number)
+            .filter((value) => Number.isInteger(value) && value > 0),
+        )
+      const categorySelection = idSet('categoryId')
+      const branch = new Set()
+      for (const id of categorySelection) {
+        const pending = [id]
+        while (pending.length) {
+          const current = pending.pop()
+          if (branch.has(current)) continue
+          branch.add(current)
+          for (const entry of categories) {
+            if (entry.parentId === current) pending.push(entry.id)
+          }
+        }
+      }
+      const payeeIds = idSet('payeeId')
+      const methodIds = idSet('methodId')
+      const tagIds = idSet('tagId')
+      const statuses = new Set(
+        url.searchParams
+          .getAll('status')
+          .flatMap((value) => value.split(','))
+          .map((value) => value.trim().toUpperCase())
+          .filter(Boolean),
+      )
+      const inSet = (set, value) => set.size === 0 || set.has(value)
+      const wholeMatches = (item) =>
+        inSet(
+          branch,
+          item.category?.id ??
+            (item.kind === 'SPLIT'
+              ? transactionSplitParts(item).find((part) => branch.has(part.category?.id))
+                  ?.category?.id
+              : undefined),
+        ) &&
+        (branch.size === 0 ||
+          item.category?.id !== undefined ||
+          (item.kind === 'SPLIT' &&
+            transactionSplitParts(item).some((part) => branch.has(part.category?.id))) ||
+          branch.has(item.category?.id)) &&
+        inSet(payeeIds, item.payee?.id ?? 0) &&
+        inSet(methodIds, item.method?.id ?? 0) &&
+        (tagIds.size === 0 || (item.tags ?? []).some((tag) => tagIds.has(tag.id))) &&
+        inSet(statuses, item.crStatus)
       const items = transactions.filter(
         (item) =>
           item.date >= from &&
           item.date <= to &&
           !item.transferPeerId &&
           item.crStatus !== 'VOID' &&
-          (all || item.accountId === Number(accountId)),
+          (all || item.accountId === Number(accountId)) &&
+          wholeMatches(item),
       )
       // Flows use split parts, the same rule as the Kotlin aggregate: a parent
       // is only the technical total and would count the parts twice. The
       // operation count still counts whole transactions.
-      const flowRows = items.flatMap((item) =>
-        item.kind === 'SPLIT' ? transactionSplitParts(item) : [item],
+      const flowEntries = items.flatMap((item) =>
+        (item.kind === 'SPLIT' ? transactionSplitParts(item) : [item]).map((row) => ({
+          row,
+          parent: item,
+        })),
       )
+      const flowMatches = ({ row, parent }) =>
+        inSet(branch, row.category?.id ?? parent.category?.id) &&
+        inSet(payeeIds, row.payee?.id ?? parent.payee?.id ?? 0) &&
+        inSet(methodIds, row.method?.id ?? parent.method?.id ?? 0) &&
+        (tagIds.size === 0 ||
+          (row.tags ?? parent.tags ?? []).some((tag) => tagIds.has(tag.id))) &&
+        inSet(statuses, parent.crStatus)
+      const flowRows = flowEntries.filter(flowMatches).map((entry) => entry.row)
       const income = flowRows
         .filter((item) => item.amountMinor > 0)
         .reduce((total, item) => total + item.amountMinor, 0)
@@ -3134,10 +3406,18 @@ createServer(async (request, response) => {
         }
       }
       const inBranch = (id) => branch.size === 0 || branch.has(id)
-      const parents = transactions.filter(
-        (item) =>
-          item.date >= from &&
-          item.date <= to &&
+      const compare = url.searchParams.get('compare') ?? ''
+      if (compare && compare !== 'previous') {
+        return sendJson(response, 400, {
+          error: 'invalid_compare',
+          message: 'compare must be previous',
+        })
+      }
+      const computeBreakdown = (rangeFrom, rangeTo) => {
+        const parents = transactions.filter(
+          (item) =>
+            item.date >= rangeFrom &&
+            item.date <= rangeTo &&
           !item.transferPeerId &&
           item.crStatus !== 'VOID' &&
           (all || item.accountId === Number(accountId)),
@@ -3216,6 +3496,60 @@ createServer(async (request, response) => {
           share: total > 0 ? Math.round((item.amountMinor * 10000) / total) / 100 : 0,
         }))
         .sort((a, b) => b.amountMinor - a.amountMinor || a.label.localeCompare(b.label))
+        return { total, items: result }
+      }
+      const currentBreakdown = computeBreakdown(from, to)
+      let mergedItems = currentBreakdown.items
+      let previousTotalMinor
+      if (compare === 'previous') {
+        const parseDay = (iso) => {
+          const [y, m, d] = iso.split('-').map(Number)
+          return Date.UTC(y, m - 1, d)
+        }
+        const formatDay = (ms) => {
+          const date = new Date(ms)
+          const y = date.getUTCFullYear()
+          const m = String(date.getUTCMonth() + 1).padStart(2, '0')
+          const d = String(date.getUTCDate()).padStart(2, '0')
+          return `${y}-${m}-${d}`
+        }
+        const days = Math.round((parseDay(to) - parseDay(from)) / 86400000) + 1
+        const previousTo = formatDay(parseDay(from) - 86400000)
+        const previousFrom = formatDay(parseDay(previousTo) - (days - 1) * 86400000)
+        const previousBreakdown = computeBreakdown(previousFrom, previousTo)
+        previousTotalMinor = previousBreakdown.total
+        const previousById = new Map(previousBreakdown.items.map((item) => [item.id, item]))
+        const withPrevious = currentBreakdown.items.map((item) => {
+          const prev = previousById.get(item.id)
+          return {
+            ...item,
+            previousAmountMinor: prev?.amountMinor ?? 0,
+            previousCount: prev?.count ?? 0,
+            previousShare:
+              previousBreakdown.total > 0
+                ? Math.round(((prev?.amountMinor ?? 0) * 10000) / previousBreakdown.total) / 100
+                : 0,
+          }
+        })
+        const currentIds = new Set(currentBreakdown.items.map((item) => item.id))
+        const onlyPrevious = previousBreakdown.items
+          .filter((item) => !currentIds.has(item.id))
+          .map((item) => ({
+            ...item,
+            amountMinor: 0,
+            count: 0,
+            share: 0,
+            previousAmountMinor: item.amountMinor,
+            previousCount: item.count,
+            previousShare: item.share,
+          }))
+        mergedItems = [...withPrevious, ...onlyPrevious].sort(
+          (a, b) =>
+            b.amountMinor - a.amountMinor ||
+            (b.previousAmountMinor ?? 0) - (a.previousAmountMinor ?? 0) ||
+            a.label.localeCompare(b.label),
+        )
+      }
       return sendJson(response, 200, {
         accountId: url.searchParams.get('accountId') === 'all' ? 0 : Number(url.searchParams.get('accountId')),
         from,
@@ -3224,8 +3558,9 @@ createServer(async (request, response) => {
         type,
         currency: 'EUR',
         fractionDigits: 2,
-        totalMinor: total,
-        items: result,
+        totalMinor: currentBreakdown.total,
+        items: mergedItems,
+        ...(compare === 'previous' ? { previousTotalMinor } : {}),
       })
     }
 

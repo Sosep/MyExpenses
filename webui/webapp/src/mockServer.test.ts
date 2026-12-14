@@ -376,4 +376,95 @@ describe('mock reports', () => {
     expect(response.status).toBe(200)
     expect((await response.json()).length).toBeGreaterThan(0)
   })
+
+  it('splits total balance points into assets and debts', async () => {
+    const body = await (
+      await api(
+        `/api/v1/reports/balance-series?accountIds=1,2,3&from=${from}&to=${to}`,
+      )
+    ).json()
+    for (const point of body.totals[0].series) {
+      expect(point.assetsMinor - point.debtsMinor).toBe(point.balanceMinor)
+    }
+  })
+
+  it('merges the previous period into the breakdown on request', async () => {
+    const body = await (
+      await api(
+        `/api/v1/reports/breakdown?accountId=all&by=category&type=expense&from=${from}&to=${to}&compare=previous`,
+      )
+    ).json()
+    expect(body).toHaveProperty('previousTotalMinor')
+    expect(body.items.every((item: { previousAmountMinor?: number }) => item.previousAmountMinor !== undefined)).toBe(true)
+    const invalid = await api(
+      `/api/v1/reports/breakdown?accountId=all&by=category&type=expense&from=${from}&to=${to}&compare=next`,
+    )
+    expect(invalid.status).toBe(400)
+    expect(await invalid.json()).toMatchObject({ error: 'invalid_compare' })
+  })
+
+  it('narrows the summary totals with a category criterion', async () => {
+    const expense = await (
+      await api('/api/v1/transactions', {
+        method: 'POST',
+        body: JSON.stringify({
+          accountId: 1,
+          amountMinor: -3000,
+          date: '2020-06-10',
+          valueDate: '2020-06-10',
+          categoryId: 2,
+          tagIds: [],
+        }),
+      })
+    ).json()
+    const narrowed = await (
+      await api(
+        '/api/v1/reports/summary?accountId=all&from=2020-06-01&to=2020-06-30&categoryId=2',
+      )
+    ).json()
+    expect(narrowed).toMatchObject({ expensesMinor: -3000, count: 1 })
+    const other = await (
+      await api(
+        '/api/v1/reports/summary?accountId=all&from=2020-06-01&to=2020-06-30&categoryId=4',
+      )
+    ).json()
+    expect(other).toMatchObject({ expensesMinor: 0, count: 0 })
+    await api(`/api/v1/transactions/${expense.id}`, { method: 'DELETE' })
+  })
+
+  it('lists one account range without a group', async () => {
+    const body = await (
+      await api('/api/v1/reports/transactions?accountId=1&from=2026-01-01&to=2026-12-31')
+    ).json()
+    expect(body.items.length).toBeGreaterThan(0)
+    expect(body.items.every((item: { accountId: number }) => item.accountId === 1)).toBe(true)
+    const all = await api(
+      '/api/v1/reports/transactions?accountId=all&from=2026-01-01&to=2026-12-31',
+    )
+    expect(all.status).toBe(400)
+  })
+
+  it('returns budget variance only for complete months', async () => {
+    const body = await (
+      await api('/api/v1/reports/budget-variance?from=2026-11-01&to=2026-11-30')
+    ).json()
+    const groceries = body.find((entry: { budgetId: number }) => entry.budgetId === 1)
+    expect(groceries).toMatchObject({ allocatedMinor: 40000, spentMinor: 31200 })
+    expect(groceries.categories[0]).toHaveProperty('varianceMinor')
+    const partial = await (
+      await api('/api/v1/reports/budget-variance?from=2026-11-10&to=2026-11-20')
+    ).json()
+    expect(partial).toEqual([])
+  })
+
+  it('returns the trailing twelve months with server totals', async () => {
+    const body = await (
+      await api('/api/v1/reports/annual?accountId=all&to=2026-11-30')
+    ).json()
+    expect(body.from).toBe('2025-12-01')
+    expect(body.months).toHaveLength(12)
+    expect(body.months.at(-1).month).toBe('2026-11')
+    expect(body.totals.netMinor).toBe(body.totals.incomeMinor + body.totals.expensesMinor)
+    expect(body.totals.avgMonthlyNetMinor).toBe(Math.trunc(body.totals.netMinor / 12))
+  })
 })

@@ -2,6 +2,7 @@ import { pad2 } from './format'
 import type {
   ReportBalanceRange,
   ReportCompare,
+  ReportFlowType,
   ReportPeriod,
   ReportTab,
 } from './preferences'
@@ -44,12 +45,13 @@ export function safeRange(range: DateRange, fallback: DateRange): DateRange {
 
 export interface ReportUrlState {
   tab: ReportTab | null
+  flowType: ReportFlowType | null
   period: ReportPeriod | null
   compare: ReportCompare | null
   custom: DateRange | null
   balanceRange: ReportBalanceRange | null
   balanceCustom: DateRange | null
-  balanceMode: 'total' | 'perAccount' | null
+  balanceMode: 'assetsDebts' | 'perAccount' | null
   accountIds: number[]
   categoryIds: number[]
   /** The topbar account, used by the Cuentas deep link. */
@@ -58,12 +60,12 @@ export interface ReportUrlState {
 
 const URL_TABS: readonly ReportTab[] = [
   'summary',
-  'expenses',
-  'income',
+  'flows',
   'accounts',
   'investments',
   'budgets',
 ]
+const URL_FLOW_TYPES: readonly ReportFlowType[] = ['expense', 'income', 'both']
 const REPORT_PERIODS: readonly ReportPeriod[] = [
   'week',
   'month',
@@ -131,14 +133,27 @@ export function parseReportUrl(search: string): ReportUrlState {
   const params = new URLSearchParams(search)
   const mode = params.get('balanceMode')
   const accountId = Number(params.get('accountId'))
+  // Pre-Flows links named the side as the tab itself; they open Flows on
+  // that side. An explicit flowType always wins over the legacy tab.
+  const rawTab = params.get('tab')
+  const legacyFlowType: ReportFlowType | null =
+    rawTab === 'expenses' ? 'expense' : rawTab === 'income' ? 'income' : null
+  const tab: ReportTab | null =
+    oneOf(rawTab, URL_TABS) ?? (legacyFlowType !== null ? 'flows' : null)
   return {
-    tab: oneOf(params.get('tab'), URL_TABS),
+    tab,
+    flowType: oneOf(params.get('flowType'), URL_FLOW_TYPES) ?? legacyFlowType,
     period: oneOf(params.get('period'), REPORT_PERIODS),
     compare: oneOf(params.get('compare'), REPORT_COMPARES),
     custom: customParam(search),
     balanceRange: oneOf(params.get('balanceRange'), REPORT_BALANCE_RANGES),
     balanceCustom: balanceCustomParam(search),
-    balanceMode: mode === 'perAccount' || mode === 'total' ? mode : null,
+    balanceMode:
+      mode === 'perAccount'
+        ? 'perAccount'
+        : mode === 'assetsDebts' || mode === 'total'
+          ? 'assetsDebts'
+          : null,
     accountIds: ids(search, 'reportAccount'),
     categoryIds: ids(search, 'reportCategory'),
     accountId:
@@ -236,8 +251,7 @@ export function evolutionGrouping(from: string, to: string): EvolutionGrouping {
 
 export const REPORT_TABS = [
   'summary',
-  'expenses',
-  'income',
+  'flows',
   'accounts',
   'investments',
   'budgets',

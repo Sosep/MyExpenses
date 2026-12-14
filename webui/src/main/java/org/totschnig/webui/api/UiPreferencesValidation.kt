@@ -10,7 +10,7 @@ private val REPORT_BREAKDOWNS = setOf("category", "payee", "tag", "method")
 private val REPORT_TYPES = setOf("expense", "income", "both")
 private val TRANSACTION_TYPES = setOf("all", "expense", "income")
 private val REPORT_TABS =
-    setOf("summary", "expenses", "income", "accounts", "investments", "budgets")
+    setOf("summary", "flows", "expenses", "income", "accounts", "investments", "budgets")
 private val REPORT_PERIODS = setOf("week", "month", "quarter", "year", "lastYear", "custom")
 private val REPORT_COMPARES = setOf("none", "previous")
 private val REPORT_BALANCE_RANGES = setOf("m1", "m3", "m6", "y1", "y2", "y5", "all", "custom")
@@ -39,6 +39,7 @@ fun UiPreferencesDto.validationFields(): Map<String, String> {
     requireOneOf("reportType", reportType, REPORT_TYPES)
     requireOneOf("transactionType", transactionType, TRANSACTION_TYPES)
     requireOneOf("reportTab", reportTab, REPORT_TABS)
+    requireOneOf("reportFlowType", reportFlowType, REPORT_TYPES)
     requireOneOf("reportPeriod", reportPeriod, REPORT_PERIODS)
     requireOneOf("reportCompare", reportCompare, REPORT_COMPARES)
     requireOneOf("reportBalanceRange", reportBalanceRange, REPORT_BALANCE_RANGES)
@@ -82,6 +83,7 @@ fun UiPreferencesDto.mergedWith(body: UiPreferencesDto) = copy(
     reportType = body.reportType ?: reportType,
     reportAllAccounts = body.reportAllAccounts ?: reportAllAccounts,
     reportTab = body.reportTab ?: reportTab,
+    reportFlowType = body.reportFlowType ?: reportFlowType,
     reportPeriod = body.reportPeriod ?: reportPeriod,
     reportCustomFrom = body.reportCustomFrom ?: reportCustomFrom,
     reportCustomTo = body.reportCustomTo ?: reportCustomTo,

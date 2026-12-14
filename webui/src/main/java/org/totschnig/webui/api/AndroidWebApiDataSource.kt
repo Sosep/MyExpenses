@@ -9,6 +9,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import java.util.Locale
@@ -124,12 +125,16 @@ import org.totschnig.myexpenses.util.epoch2ZonedDateTime
 import org.totschnig.myexpenses.util.licence.LicenceHandler
 import org.totschnig.myexpenses.util.toEpoch
 import org.totschnig.myexpenses.viewmodel.data.Budget
+import org.totschnig.myexpenses.viewmodel.data.BudgetProgress
 import org.totschnig.myexpenses.viewmodel.data.CostLeg
 import org.totschnig.myexpenses.viewmodel.data.FullAccount
 import org.totschnig.myexpenses.viewmodel.data.FundingSource
 import org.totschnig.myexpenses.viewmodel.data.Trade
 import org.totschnig.myexpenses.viewmodel.data.TradeIntent
 import org.totschnig.myexpenses.viewmodel.data.TradeType
+
+/** Probing more daily budget periods than this is never useful. */
+private const val MAX_BUDGET_DAY_CANDIDATES = 366
 
 class AndroidWebApiDataSource(
     private val repository: Repository,
@@ -558,7 +563,8 @@ class AndroidWebApiDataSource(
     override fun summary(
         accountId: Long,
         from: LocalDate,
-        to: LocalDate
+        to: LocalDate,
+        filters: TransactionQueryFilters
     ): ReportSummaryDto {
         val allAccounts = accountId == 0L
         val unit = if (allAccounts) {
@@ -571,12 +577,23 @@ class AndroidWebApiDataSource(
                     "Account not found"
                 )
         }
+        val expanded = if (filters.categoryIds.isEmpty()) {
+            filters
+        } else {
+            filters.copy(
+                categoryIds = categoryBranchIds(
+                    filters.categoryIds,
+                    repository.queryCategories().associate { it.id to it.parentId }
+                )
+            )
+        }
         return repository.queryReportSummary(
             accountId = accountId.takeIf { !allAccounts },
             from = from,
             to = to,
             unit = unit,
-            allAccounts = allAccounts
+            allAccounts = allAccounts,
+            filters = expanded
         )
     }
 
@@ -586,7 +603,8 @@ class AndroidWebApiDataSource(
         type: String,
         from: LocalDate,
         to: LocalDate,
-        categoryIds: List<Long>
+        categoryIds: List<Long>,
+        comparePrevious: Boolean
     ): BreakdownDto {
         val allAccounts = accountId == 0L
         val unit = if (allAccounts) {
@@ -599,7 +617,7 @@ class AndroidWebApiDataSource(
                     "Account not found"
                 )
         }
-        return repository.queryBreakdown(
+        val current = repository.queryBreakdown(
             accountId = accountId.takeIf { !allAccounts },
             by = by,
             type = type,
@@ -609,6 +627,24 @@ class AndroidWebApiDataSource(
             allAccounts = allAccounts,
             categoryIds = categoryIds
         )
+        if (!comparePrevious) return current
+        // The previous period has the same length and ends the day before
+        // `from`; the merge is a union by group id so a group that only
+        // existed before still shows up with a zero current amount.
+        val days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+        val previousTo = from.minusDays(1)
+        val previousFrom = previousTo.minusDays(days - 1)
+        val previous = repository.queryBreakdown(
+            accountId = accountId.takeIf { !allAccounts },
+            by = by,
+            type = type,
+            from = previousFrom,
+            to = previousTo,
+            unit = unit,
+            allAccounts = allAccounts,
+            categoryIds = categoryIds
+        )
+        return mergeBreakdownWithPrevious(current, previous)
     }
 
     override fun balanceSeries(
@@ -622,8 +658,8 @@ class AndroidWebApiDataSource(
 
     override fun reportTransactions(
         accountId: Long,
-        by: String,
-        groupId: Long,
+        by: String?,
+        groupId: Long?,
         type: String,
         from: LocalDate,
         to: LocalDate,
@@ -1482,6 +1518,292 @@ class AndroidWebApiDataSource(
                 )
             }
         }
+    }
+
+    override suspend fun budgetVariance(
+        accountId: Long?,
+        from: LocalDate,
+        to: LocalDate
+    ): List<BudgetVarianceDto> {
+        val selected = budgets().filter { accountId == null || it.accountId == accountId }
+        return selected.mapNotNull { budgetVarianceFor(it, from, to) }
+    }
+
+    private data class BudgetPeriodAggregate(
+        val allocated: Long,
+        val spent: Long,
+        val unaccounted: Long,
+        val categories: List<BudgetVarianceCategoryDto>
+    )
+
+    private fun budgetPeriodCandidates(
+        grouping: String,
+        from: LocalDate,
+        to: LocalDate
+    ): List<Pair<Int, Int>?> = when (grouping) {
+        "MONTH" -> {
+            val months = mutableListOf<Pair<Int, Int>>()
+            var ym = YearMonth.from(from).minusMonths(1)
+            val last = YearMonth.from(to).plusMonths(1)
+            while (!ym.isAfter(last)) {
+                months.add(ym.year to (ym.monthValue - 1))
+                ym = ym.plusMonths(1)
+            }
+            months
+        }
+
+        "YEAR" -> (from.year - 1..to.year + 1).map { it to 0 }
+
+        "NONE" -> listOf(null)
+
+        "DAY" -> {
+            val days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+            if (days > MAX_BUDGET_DAY_CANDIDATES) {
+                emptyList()
+            } else {
+                val result = mutableListOf<Pair<Int, Int>>()
+                var date = from.minusDays(1)
+                val end = to.plusDays(1)
+                while (!date.isAfter(end)) {
+                    result.add(date.year to date.dayOfYear)
+                    date = date.plusDays(1)
+                }
+                result
+            }
+        }
+
+        "WEEK" -> {
+            val fields = java.time.temporal.WeekFields.ISO
+            val result = mutableListOf<Pair<Int, Int>>()
+            var monday = from.minusDays(7)
+                .minusDays((from.dayOfWeek.value - 1).toLong())
+            val end = to.plusDays(7)
+            while (!monday.isAfter(end)) {
+                result.add(
+                    monday.get(fields.weekBasedYear()) to
+                        monday.get(fields.weekOfWeekBasedYear())
+                )
+                monday = monday.plusWeeks(1)
+            }
+            result.distinct()
+        }
+
+        else -> emptyList()
+    }
+
+    private suspend fun containedBudgetPeriods(
+        budgetId: Long,
+        candidates: List<Pair<Int, Int>?>,
+        from: LocalDate,
+        to: LocalDate
+    ): List<BudgetProgress> = candidates
+        .mapNotNull { repository.loadBudgetProgress(budgetId, it) }
+        .filter { progress ->
+            !progress.groupInfo.duration.start.isBefore(from) &&
+                !progress.groupInfo.duration.end.isAfter(to)
+        }
+        .distinctBy { it.groupInfo.duration.start }
+        .sortedBy { it.groupInfo.duration.start }
+
+    private suspend fun aggregateBudgetPeriod(
+        budget: BudgetDto,
+        progress: BudgetProgress,
+        criteria: Criterion?,
+        roots: List<Long>?
+    ): BudgetPeriodAggregate {
+        val duration = progress.groupInfo.duration
+        val rows = repository.queryBudgetAllocations(
+            budgetId = budget.id,
+            year = progress.groupInfo.year,
+            second = progress.groupInfo.second,
+            from = duration.start,
+            to = duration.end,
+            criteria = criteria
+        )
+        val parentById = rows.associate { it.categoryId to it.parentId }
+        val included = if (roots == null) {
+            rows
+        } else {
+            rows.filter { row ->
+                row.categoryId in roots ||
+                    ancestorsOf(parentById, row.categoryId).any { it in roots }
+            }
+        }
+        val totals = included.associate { it.categoryId to it.spentMinor }.toMutableMap()
+        included.forEach { row ->
+            ancestorsOf(parentById, row.categoryId).forEach { ancestor ->
+                totals[ancestor]?.let { totals[ancestor] = it + row.spentMinor }
+            }
+        }
+        val leavesSpent = included
+            .filter { row -> included.none { it.parentId == row.categoryId } }
+            .sumOf { it.spentMinor }
+        return BudgetPeriodAggregate(
+            allocated = progress.allocated,
+            spent = progress.spent,
+            unaccounted = progress.spent - leavesSpent,
+            categories = included.map { row ->
+                BudgetVarianceCategoryDto(
+                    categoryId = row.categoryId,
+                    label = row.label,
+                    level = row.level,
+                    parentId = row.parentId,
+                    allocatedMinor = row.allocatedMinor,
+                    spentMinor = totals.getValue(row.categoryId),
+                    varianceMinor = 0L,
+                    share = 0.0
+                )
+            }
+        )
+    }
+
+    /**
+     * One budget over the complete periods contained in the range. Periods
+     * are probed through the app's own progress loader, so month-start
+     * preferences and week definitions come from the app, not from here.
+     * A budget with no complete period in the range is left out entirely:
+     * inventing a prorated allocation would lie about the limit.
+     */
+    private suspend fun budgetVarianceFor(
+        budget: BudgetDto,
+        from: LocalDate,
+        to: LocalDate
+    ): BudgetVarianceDto? {
+        val candidates = budgetPeriodCandidates(budget.grouping, from, to)
+        val criteria = repository.budgetCriteria(budget.id)
+        val roots = criteria?.categoryRoots()
+        val periods = containedBudgetPeriods(budget.id, candidates, from, to)
+        if (periods.isEmpty()) return null
+        val aggregates = periods.map { aggregateBudgetPeriod(budget, it, criteria, roots) }
+        val allocatedTotal = aggregates.sumOf { it.allocated }
+        val spentTotal = aggregates.sumOf { it.spent }
+        val unaccountedTotal = aggregates.sumOf { it.unaccounted }
+        val byCategory = linkedMapOf<Long, BudgetVarianceCategoryDto>()
+        aggregates.flatMap { it.categories }.forEach { category ->
+            val current = byCategory[category.categoryId]
+            byCategory[category.categoryId] = BudgetVarianceCategoryDto(
+                categoryId = category.categoryId,
+                label = category.label ?: current?.label,
+                level = category.level,
+                parentId = category.parentId,
+                allocatedMinor = (current?.allocatedMinor ?: 0L) + category.allocatedMinor,
+                spentMinor = (current?.spentMinor ?: 0L) + category.spentMinor,
+                varianceMinor = 0L,
+                share = 0.0
+            )
+        }
+        val periodStart = periods.first().groupInfo.duration.start
+        val periodEnd = periods.last().groupInfo.duration.end
+        val categories = byCategory.values
+            .filter { it.allocatedMinor != 0L || it.spentMinor != 0L }
+            .map { category ->
+                category.copy(
+                    varianceMinor = category.allocatedMinor - category.spentMinor,
+                    share = if (spentTotal > 0) {
+                        category.spentMinor * 100.0 / spentTotal
+                    } else {
+                        0.0
+                    }
+                )
+            }
+            .sortedByDescending { it.spentMinor }
+        return BudgetVarianceDto(
+            budgetId = budget.id,
+            title = budget.title,
+            accountId = budget.accountId,
+            currency = budget.currency,
+            fractionDigits = budget.fractionDigits,
+            grouping = budget.grouping,
+            periodStart = periodStart.toString(),
+            periodEnd = periodEnd.toString(),
+            allocatedMinor = allocatedTotal,
+            spentMinor = spentTotal,
+            remainingMinor = allocatedTotal - spentTotal,
+            unaccountedMinor = unaccountedTotal,
+            categories = categories
+        )
+    }
+
+    private suspend fun annualMonth(
+        accountId: Long,
+        ym: YearMonth,
+        monthlyBudgets: List<BudgetDto>
+    ): AnnualMonthDto {
+        val monthSummary = summary(
+            accountId,
+            ym.atDay(1),
+            ym.atEndOfMonth(),
+            TransactionQueryFilters()
+        )
+        var budgetAllocated: Long? = null
+        monthlyBudgets.forEach { budget ->
+            val progress = repository.loadBudgetProgress(
+                budget.id,
+                ym.year to (ym.monthValue - 1)
+            ) ?: return@forEach
+            budgetAllocated = (budgetAllocated ?: 0L) + progress.allocated
+        }
+        return AnnualMonthDto(
+            month = ym.toString(),
+            incomeMinor = monthSummary.incomeMinor,
+            expensesMinor = monthSummary.expensesMinor,
+            netMinor = monthSummary.netMinor,
+            count = monthSummary.count,
+            budgetAllocatedMinor = budgetAllocated
+        )
+    }
+
+    override suspend fun annual(accountId: Long, to: LocalDate): AnnualDto {
+        val allAccounts = accountId == 0L
+        val unit = if (allAccounts) {
+            currencyContext.homeCurrencyUnit
+        } else {
+            repository.getCurrencyUnitForAccount(accountId)
+                ?: throw ApiException(
+                    HttpStatusCode.NotFound,
+                    "account_not_found",
+                    "Account not found"
+                )
+        }
+        val lastMonth = YearMonth.from(to)
+        val firstMonth = lastMonth.minusMonths(11)
+        val from = firstMonth.atDay(1)
+        // Monthly budgets in the response currency only: summing allocations
+        // of another currency into a home-currency total would be meaningless.
+        val monthlyBudgets = budgets().filter { budget ->
+            budget.grouping == "MONTH" &&
+                budget.currency == unit.code &&
+                (allAccounts || budget.accountId == accountId)
+        }
+        val months = (0..11).map { offset ->
+            annualMonth(accountId, firstMonth.plusMonths(offset.toLong()), monthlyBudgets)
+        }
+        val income = months.sumOf { it.incomeMinor }
+        val expenses = months.sumOf { it.expensesMinor }
+        val net = months.sumOf { it.netMinor }
+        val budgetAllocatedTotal = if (months.any { it.budgetAllocatedMinor != null }) {
+            months.sumOf { it.budgetAllocatedMinor ?: 0L }
+        } else {
+            null
+        }
+        return AnnualDto(
+            accountId = accountId,
+            from = from.toString(),
+            to = to.toString(),
+            currency = unit.code,
+            fractionDigits = unit.fractionDigits,
+            months = months,
+            totals = AnnualTotalsDto(
+                incomeMinor = income,
+                expensesMinor = expenses,
+                netMinor = net,
+                count = months.sumOf { it.count },
+                avgMonthlyIncomeMinor = income / 12,
+                avgMonthlyExpensesMinor = expenses / 12,
+                avgMonthlyNetMinor = net / 12,
+                budgetAllocatedMinor = budgetAllocatedTotal
+            )
+        )
     }
 
     override suspend fun updateBudgetAllocations(

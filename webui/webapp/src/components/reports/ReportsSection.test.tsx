@@ -19,6 +19,10 @@ const getBudgetProgress = vi.fn()
 const getBalanceSeries = vi.fn()
 const getGrouped = vi.fn()
 const getReportTransactions = vi.fn()
+const getAnnual = vi.fn()
+const getBudgetVariance = vi.fn()
+const getAccountTransactions = vi.fn()
+const getBudgetHistory = vi.fn()
 
 vi.mock('../../api', () => ({
   getReportSummary: (...args: unknown[]) => getReportSummary(...args),
@@ -30,6 +34,10 @@ vi.mock('../../api', () => ({
   getBalanceSeries: (...args: unknown[]) => getBalanceSeries(...args),
   getGrouped: (...args: unknown[]) => getGrouped(...args),
   getReportTransactions: (...args: unknown[]) => getReportTransactions(...args),
+  getAnnual: (...args: unknown[]) => getAnnual(...args),
+  getBudgetVariance: (...args: unknown[]) => getBudgetVariance(...args),
+  getAccountTransactions: (...args: unknown[]) => getAccountTransactions(...args),
+  getBudgetHistory: (...args: unknown[]) => getBudgetHistory(...args),
   describeError: () => 'error',
 }))
 
@@ -128,6 +136,7 @@ function renderAt(search: string) {
     <QueryClientProvider client={client}>
       <ReportsSection
         accounts={accounts}
+        accountId={1}
         homeCurrency="EUR"
         onNavigate={vi.fn()}
       />
@@ -150,6 +159,26 @@ beforeEach(() => {
   getBalanceSeries.mockReset().mockResolvedValue(balanceSeries)
   getGrouped.mockReset().mockResolvedValue([])
   getReportTransactions.mockReset().mockResolvedValue({ items: [], total: 0 })
+  getAnnual.mockReset().mockResolvedValue({
+    accountId: 1,
+    from: '2025-12-01',
+    to: '2026-11-30',
+    currency: 'EUR',
+    fractionDigits: 2,
+    months: [],
+    totals: {
+      incomeMinor: 0,
+      expensesMinor: 0,
+      netMinor: 0,
+      count: 0,
+      avgMonthlyIncomeMinor: 0,
+      avgMonthlyExpensesMinor: 0,
+      avgMonthlyNetMinor: 0,
+    },
+  })
+  getBudgetVariance.mockReset().mockResolvedValue([])
+  getAccountTransactions.mockReset().mockResolvedValue({ items: [], total: 0 })
+  getBudgetHistory.mockReset().mockResolvedValue([])
   window.scrollTo = vi.fn()
 })
 
@@ -158,7 +187,7 @@ describe('report URL state', () => {
     renderAt('&tab=expenses&period=custom&from=2026-01-01&to=2026-01-31')
 
     await waitFor(() =>
-      expect(getReportSummary).toHaveBeenCalledWith(0, '2026-01-01', '2026-01-31'),
+      expect(getReportSummary).toHaveBeenCalledWith(1, '2026-01-01', '2026-01-31', {}),
     )
     expect(screen.getByDisplayValue('2026-01-01')).toBeInTheDocument()
     const params = new URLSearchParams(window.location.search)
@@ -190,7 +219,7 @@ describe('report URL state', () => {
     expect(screen.queryByRole('button', { name: 'This month' })).not.toBeInTheDocument()
   })
 
-  it('keeps the expense category filter out of income', async () => {
+  it('shares the category filter across both flow sides', async () => {
     renderAt('&tab=expenses&reportCategory=2')
 
     await waitFor(() =>
@@ -199,10 +228,12 @@ describe('report URL state', () => {
       ).toBeInTheDocument(),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Income' }))
+    // One filter for the whole Flows screen (decided 2026-12-14): switching
+    // side keeps the category selection instead of dropping it.
     await waitFor(() =>
       expect(
-        screen.queryByRole('button', { name: 'Remove filter: Groceries' }),
-      ).not.toBeInTheDocument(),
+        screen.getByRole('button', { name: 'Remove filter: Groceries' }),
+      ).toBeInTheDocument(),
     )
   })
 

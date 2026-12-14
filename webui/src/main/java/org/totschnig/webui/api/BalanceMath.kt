@@ -148,3 +148,33 @@ fun totalBalanceSeries(
     }
     return totals.map { (date, balance) -> BalancePointDto(date, balance) }
 }
+
+/**
+ * Per-currency totals split by sign: at every date the positive account
+ * balances are the assets, the magnitude of the negative ones the debts,
+ * and assets minus debts is exactly the net total for that date.
+ */
+fun totalBalanceSeriesWithAssetsDebts(
+    seriesByAccount: List<List<BalancePointDto>>
+): List<BalancePointDto> {
+    if (seriesByAccount.isEmpty()) return emptyList()
+    val assets = linkedMapOf<String, Long>()
+    val debts = linkedMapOf<String, Long>()
+    seriesByAccount.forEach { series ->
+        series.forEach { point ->
+            if (point.balanceMinor >= 0) {
+                assets[point.date] = (assets[point.date] ?: 0L) + point.balanceMinor
+                if (point.date !in debts) debts[point.date] = debts[point.date] ?: 0L
+            } else {
+                debts[point.date] = (debts[point.date] ?: 0L) - point.balanceMinor
+                if (point.date !in assets) assets[point.date] = assets[point.date] ?: 0L
+            }
+        }
+    }
+    val dates = (assets.keys + debts.keys).toSortedSet()
+    return dates.map { date ->
+        val asset = assets[date] ?: 0L
+        val debt = debts[date] ?: 0L
+        BalancePointDto(date, asset - debt, assetsMinor = asset, debtsMinor = debt)
+    }
+}

@@ -16,6 +16,7 @@ describe('remembered screen preferences', () => {
   it('starts from the supplied range and the report defaults', () => {
     expect(readReportPreferences('2026-11-01', '2026-11-30')).toEqual({
       tab: 'summary',
+      flowType: 'expense',
       period: 'month',
       customFrom: '2026-11-01',
       customTo: '2026-11-30',
@@ -31,7 +32,8 @@ describe('remembered screen preferences', () => {
 
   it('round-trips the report controls', () => {
     rememberReportPreferences({
-      tab: 'expenses',
+      tab: 'flows',
+      flowType: 'income',
       period: 'quarter',
       customFrom: '2025-01-01',
       customTo: '2025-03-31',
@@ -43,7 +45,8 @@ describe('remembered screen preferences', () => {
     })
 
     expect(readReportPreferences('2026-11-01', '2026-11-30')).toEqual({
-      tab: 'expenses',
+      tab: 'flows',
+      flowType: 'income',
       period: 'quarter',
       customFrom: '2025-01-01',
       customTo: '2025-03-31',
@@ -75,6 +78,7 @@ describe('remembered screen preferences', () => {
 
     expect(readReportPreferences('2026-11-01', '2026-11-30')).toEqual({
       tab: 'summary',
+      flowType: 'expense',
       period: 'month',
       customFrom: '2026-11-01',
       customTo: '2026-11-30',
@@ -91,6 +95,7 @@ describe('remembered screen preferences', () => {
   it('keeps an empty account selection when every id is invalid', () => {
     rememberReportPreferences({
       tab: 'summary',
+      flowType: 'expense',
       period: 'month',
       customFrom: '2026-11-01',
       customTo: '2026-11-30',

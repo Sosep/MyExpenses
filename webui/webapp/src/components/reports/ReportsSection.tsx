@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from '../../uiPreferences'
 import type {
   ReportBalanceRange,
   ReportCompare,
+  ReportFlowType,
   ReportPeriod,
   ReportTab,
 } from '../../preferences'
@@ -31,24 +32,20 @@ import { SummaryTab } from './SummaryTab'
 
 export const REPORT_TAB_VALUES: readonly ReportTab[] = [
   'summary',
-  'expenses',
-  'income',
+  'flows',
   'accounts',
   'investments',
   'budgets',
 ]
-type FlowTab = 'expenses' | 'income'
 
 function reportTabLabel(tab: ReportTab): string {
   switch (tab) {
     case 'summary':
       return t`Summary`
-    case 'expenses':
-      return t`Spending`
-    case 'income':
-      return t`Income`
+    case 'flows':
+      return t`Flows`
     case 'accounts':
-      return t`Accounts`
+      return t`Net worth`
     case 'investments':
       return t`Investments`
     default:
@@ -80,12 +77,15 @@ function startOfMonth(): string {
 
 interface ReportsSectionProps {
   accounts: Account[]
+  /** The one remembered web account; Informes uses it like every screen. */
+  accountId: number | null
   homeCurrency: string
   onNavigate: (url: string) => void
 }
 
 export function ReportsSection({
   accounts,
+  accountId,
   homeCurrency,
   onNavigate,
 }: ReportsSectionProps) {
@@ -102,6 +102,9 @@ export function ReportsSection({
       ? url.accountId
       : null
   const [tab, setTab] = useState<ReportTab>(() => url.tab ?? initial.tab)
+  const [flowType, setFlowType] = useState<ReportFlowType>(
+    () => url.flowType ?? initial.flowType,
+  )
   const [period, setPeriod] = useState<ReportPeriod>(
     () => url.period ?? initial.period,
   )
@@ -136,16 +139,11 @@ export function ReportsSection({
   )
   const [balanceMode, setBalanceMode] = useState<BalanceMode>(() => {
     if (tab === 'accounts' && focusedAccountId !== null) return 'perAccount'
-    return url.balanceMode ?? 'total'
+    return url.balanceMode ?? 'assetsDebts'
   })
-  // Filters belong to the view: opening Gastos from the summary must not leave
-  // an expense category in Ingresos.
-  const [flowCategories, setFlowCategories] = useState<Record<FlowTab, number[]>>(
-    () => ({
-      expenses: tab === 'expenses' ? url.categoryIds : [],
-      income: tab === 'income' ? url.categoryIds : [],
-    }),
-  )
+  // One category selection for Flows, whichever side is showing: the
+  // grouping choice is global (decided in SPEC-flows-breakdown).
+  const [flowCategoryIds, setFlowCategoryIds] = useState<number[]>(() => url.categoryIds)
 
   const [selectedIds, setSelectedIds] = useState<number[]>(() => {
     const known = new Set(reportAccounts.map((account) => account.id))
@@ -165,12 +163,13 @@ export function ReportsSection({
   const balanceCustomValue = safeRange(balanceCustom, lastValidBalanceCustom)
   const balanceCustomRange = balanceRangeFor(balanceRange, balanceCustomValue)
   const grouping = evolutionGrouping(range.from, range.to)
-  const activeCategoryIds =
-    tab === 'expenses'
-      ? flowCategories.expenses
-      : tab === 'income'
-        ? flowCategories.income
-        : []
+  const activeCategoryIds = tab === 'flows' ? flowCategoryIds : []
+  // The shared remembered account drives Resumen/Flujos; a portfolio (or a
+  // stale id) falls back to the first report account, then to all accounts.
+  const sharedAccount: number | 'all' =
+    accountId !== null && reportAccounts.some((account) => account.id === accountId)
+      ? accountId
+      : (reportAccounts[0]?.id ?? 'all')
 
   function updateCustom(next: { from: string; to: string }) {
     setCustom(next)
@@ -184,13 +183,29 @@ export function ReportsSection({
     }
   }
 
-  function updateFlowCategories(type: FlowTab, ids: number[]) {
-    setFlowCategories((current) => ({ ...current, [type]: ids }))
+  function openTab(next: ReportTab, categoryId?: number, nextFlowType?: ReportFlowType) {
+    if (categoryId !== undefined && next === 'flows') {
+      setFlowCategoryIds([categoryId])
+    }
+    if (nextFlowType !== undefined) setFlowType(nextFlowType)
+    setTab(next)
+    window.scrollTo?.({ top: 0 })
+  }
+
+  /** A month of the annual report opens in Flows over both sides. */
+  function openFlowsMonth(monthRange: { from: string; to: string }) {
+    setFlowCategoryIds([])
+    setFlowType('both')
+    setPeriod('custom')
+    updateCustom(monthRange)
+    setTab('flows')
+    window.scrollTo?.({ top: 0 })
   }
 
   useEffect(() => {
     rememberReportPreferences({
       tab,
+      flowType,
       period,
       customFrom: customRange.from,
       customTo: customRange.to,
@@ -202,6 +217,7 @@ export function ReportsSection({
     })
   }, [
     tab,
+    flowType,
     period,
     customRange.from,
     customRange.to,
@@ -217,6 +233,11 @@ export function ReportsSection({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     params.set('tab', tab)
+    if (tab === 'flows') {
+      params.set('flowType', flowType)
+    } else {
+      params.delete('flowType')
+    }
     params.set('period', period)
     params.set('compare', compare)
     params.set('balanceRange', balanceRange)
@@ -248,6 +269,7 @@ export function ReportsSection({
     )
   }, [
     tab,
+    flowType,
     period,
     compare,
     balanceRange,
@@ -260,17 +282,9 @@ export function ReportsSection({
     activeCategoryIds.join(','),
   ])
 
-  function openTab(next: ReportTab, categoryId?: number) {
-    if (categoryId !== undefined && (next === 'expenses' || next === 'income')) {
-      updateFlowCategories(next, [categoryId])
-    }
-    setTab(next)
-    window.scrollTo?.({ top: 0 })
-  }
-
-  // Cuentas, Inversiones and Presupuestos have their own range/filters; the
+  // Patrimonio, Inversiones and Presupuestos have their own range/filters; the
   // shared period would be inert there and must not be presented.
-  const showPeriod = tab === 'summary' || tab === 'expenses' || tab === 'income'
+  const showPeriod = tab === 'summary' || tab === 'flows'
 
   return (
     <div className="reports-section">
@@ -356,6 +370,7 @@ export function ReportsSection({
       {tab === 'summary' ? (
         <SummaryTab
           accounts={accounts}
+          accountId={sharedAccount}
           accountIds={selectedIds}
           onAccountIds={setSelectedIds}
           range={range}
@@ -371,18 +386,21 @@ export function ReportsSection({
           balanceMode={balanceMode}
           onBalanceMode={setBalanceMode}
           onOpenTab={openTab}
+          onNavigate={onNavigate}
+          onOpenMonth={openFlowsMonth}
         />
-      ) : tab === 'expenses' || tab === 'income' ? (
+      ) : tab === 'flows' ? (
         <FlowsTab
-          type={tab === 'expenses' ? 'expense' : 'income'}
-          accounts={reportAccounts}
+          flowType={flowType}
+          onFlowTypeChange={setFlowType}
+          accountId={sharedAccount}
           range={range}
           previousRange={previous}
           compare={compare === 'previous'}
           grouping={grouping}
           homeCurrency={homeCurrency}
-          categoryIds={tab === 'expenses' ? flowCategories.expenses : flowCategories.income}
-          onCategoryIds={(ids) => updateFlowCategories(tab, ids)}
+          categoryIds={flowCategoryIds}
+          onCategoryIds={setFlowCategoryIds}
         />
       ) : tab === 'accounts' ? (
         <AccountsTab
@@ -396,11 +414,15 @@ export function ReportsSection({
           range={balanceCustomRange}
           mode={balanceMode}
           onMode={setBalanceMode}
+          onOpenInvestments={() => openTab('investments')}
         />
       ) : tab === 'investments' ? (
-        <InvestmentsTab homeCurrency={homeCurrency} />
+        <InvestmentsTab
+          homeCurrency={homeCurrency}
+          onOpenPortfolio={(id) => onNavigate(`?view=dashboard&accountId=${id}`)}
+        />
       ) : (
-        <BudgetsTab accounts={accounts} onNavigate={onNavigate} />
+        <BudgetsTab accounts={accounts} range={range} onNavigate={onNavigate} />
       )}
     </div>
   )

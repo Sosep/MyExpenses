@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { plural, t } from '@lingui/core/macro'
 import type { BreakdownItem, Transaction } from '../types'
-import { describeError, getReportTransactions } from '../api'
+import { describeError, getAccountTransactions, getReportTransactions } from '../api'
 import { useFocusTrap } from '../useFocusTrap'
 import { formatDate } from '../format'
 import { Money } from '../privacy'
@@ -10,11 +10,13 @@ import { IconX } from './Icons'
 
 interface ReportPanelProps {
   accountId: number
-  by: 'category' | 'payee' | 'tag' | 'method'
+  by?: 'category' | 'payee' | 'tag' | 'method'
   type: 'expense' | 'income' | 'both'
   from: string
   to: string
-  item: BreakdownItem
+  item?: BreakdownItem
+  /** Lists every movement of the account in the range instead of one group. */
+  accountRangeLabel?: string
   onClose: () => void
 }
 
@@ -34,15 +36,29 @@ export function ReportPanel({
   from,
   to,
   item,
+  accountRangeLabel,
   onClose,
 }: ReportPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
   useFocusTrap(panelRef)
   const page = useAsync(
-    () => getReportTransactions(accountId, by, item.id, type, from, to),
-    ['report-transactions', accountId, by, item.id, type, from, to],
+    () =>
+      accountRangeLabel !== undefined || by === undefined || item === undefined
+        ? getAccountTransactions(accountId, type, from, to)
+        : getReportTransactions(accountId, by, item.id, type, from, to),
+    [
+      'report-transactions',
+      accountId,
+      by,
+      item?.id,
+      accountRangeLabel,
+      type,
+      from,
+      to,
+    ],
   )
   const items = page.data?.items ?? []
+  const title = item?.label ?? accountRangeLabel ?? ''
 
   return (
     <>
@@ -52,14 +68,14 @@ export function ReportPanel({
         className="panel"
         role="dialog"
         aria-modal="true"
-        aria-label={item.label}
+        aria-label={title}
       >
         <div className="panel-head">
           <div>
             <div className="panel-kicker">{t`Drill-down`}</div>
-            <h2>{item.label}</h2>
+            <h2>{title}</h2>
             <p className="card-note">
-              {t`${plural(page.data?.total ?? item.count, {
+              {t`${plural(page.data?.total ?? item?.count ?? 0, {
                 one: '# transaction',
                 other: '# transactions',
               })}`}

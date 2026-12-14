@@ -39,14 +39,20 @@ interface WebApiDataSource {
         type: String? = null,
         filters: TransactionQueryFilters = TransactionQueryFilters()
     ): List<GroupDto>
-    fun summary(accountId: Long, from: LocalDate, to: LocalDate): ReportSummaryDto
+    fun summary(
+        accountId: Long,
+        from: LocalDate,
+        to: LocalDate,
+        filters: TransactionQueryFilters = TransactionQueryFilters()
+    ): ReportSummaryDto
     fun breakdown(
         accountId: Long,
         by: String,
         type: String,
         from: LocalDate,
         to: LocalDate,
-        categoryIds: List<Long> = emptyList()
+        categoryIds: List<Long> = emptyList(),
+        comparePrevious: Boolean = false
     ): BreakdownDto
 
     /**
@@ -60,16 +66,31 @@ interface WebApiDataSource {
         granularity: String
     ): BalanceSeriesDto
     fun investments(): InvestmentsDto
+
+    /** Null [by]/[groupId] means: every movement of one account in the range. */
     fun reportTransactions(
         accountId: Long,
-        by: String,
-        groupId: Long,
+        by: String?,
+        groupId: Long?,
         type: String,
         from: LocalDate,
         to: LocalDate,
         limit: Int,
         offset: Int
     ): PageDto<TransactionDto>
+
+    /**
+     * Budget vs real spending over the complete budget periods contained in
+     * the range. A null [accountId] means every report account.
+     */
+    suspend fun budgetVariance(
+        accountId: Long?,
+        from: LocalDate,
+        to: LocalDate
+    ): List<BudgetVarianceDto>
+
+    /** Trailing 12 months ending at [to], with server-side totals. */
+    suspend fun annual(accountId: Long, to: LocalDate): AnnualDto
     suspend fun budgets(): List<BudgetDto>
     suspend fun budgetProgress(id: Long, year: Int?, second: Int?): BudgetProgressDto?
     suspend fun budgetAllocations(id: Long, year: Int?, second: Int?): List<BudgetAllocationDto>

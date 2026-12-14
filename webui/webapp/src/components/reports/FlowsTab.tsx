@@ -1,20 +1,23 @@
 import { useState } from 'react'
 import { plural, t } from '@lingui/core/macro'
-import type { Account, BreakdownItem } from '../../types'
+import type { BreakdownItem } from '../../types'
 import { describeError, getBreakdown, getCategories, getReportSummary } from '../../api'
 import { formatPercent } from '../../format'
 import { useAsync } from '../../hooks'
 import { useHistoryPanel } from '../../navigation'
 import { Money } from '../../privacy'
+import type { ReportFlowType } from '../../preferences'
 import type { ChartGrouping } from '../Chart'
 import { MultiPicker } from '../MultiPicker'
 import { ReportPanel } from '../ReportPanel'
-import { SearchSelect } from '../SearchSelect'
-import { BreakdownCard, Card, Delta, EvolutionCard, Kpi } from './shared'
+import { BreakdownCard, Card, Delta, EvolutionCard, ExportCsvButton, Kpi } from './shared'
+
+type BreakdownBy = 'category' | 'payee' | 'method' | 'tag'
 
 interface FlowsTabProps {
-  type: 'expense' | 'income'
-  accounts: Account[]
+  flowType: ReportFlowType
+  onFlowTypeChange: (type: ReportFlowType) => void
+  accountId: number | 'all'
   range: { from: string; to: string }
   previousRange: { from: string; to: string }
   compare: boolean
@@ -34,8 +37,9 @@ function daysBetween(from: string, to: string): number {
 }
 
 export function FlowsTab({
-  type,
-  accounts,
+  flowType,
+  onFlowTypeChange,
+  accountId,
   range,
   previousRange,
   compare,
@@ -45,32 +49,65 @@ export function FlowsTab({
   onCategoryIds,
 }: FlowsTabProps) {
   const [selected, setSelected] = useState<BreakdownItem | null>(null)
-  const [accountFilter, setAccountFilter] = useState('all')
+  // One grouping for the whole screen, whichever side is showing.
+  const [by, setBy] = useState<BreakdownBy>('category')
   const closeSelected = useHistoryPanel(selected !== null, () => setSelected(null))
-  const accountId: number | 'all' =
-    accountFilter === 'all' ? 'all' : Number(accountFilter)
   const reportAccountId = accountId === 'all' ? 0 : accountId
+  // The category filter narrows the KPI too, but only in category grouping:
+  // the other groupings have no category criterion in the breakdown.
+  const summaryFilters =
+    by === 'category' && categoryIds.length > 0 ? { categoryIds } : {}
   const categories = useAsync(() => getCategories(), ['report-categories'])
   const summary = useAsync(
-    () => getReportSummary(reportAccountId, range.from, range.to),
-    ['report-summary', reportAccountId, range.from, range.to],
+    () => getReportSummary(reportAccountId, range.from, range.to, summaryFilters),
+    [
+      'report-summary',
+      reportAccountId,
+      range.from,
+      range.to,
+      summaryFilters.categoryIds?.join(',') ?? '',
+    ],
   )
   const previous = useAsync(
     () =>
       compare
-        ? getReportSummary(reportAccountId, previousRange.from, previousRange.to)
+        ? getReportSummary(
+            reportAccountId,
+            previousRange.from,
+            previousRange.to,
+            summaryFilters,
+          )
         : Promise.resolve(null),
-    ['report-summary-previous', reportAccountId, compare, previousRange.from, previousRange.to],
+    [
+      'report-summary-previous',
+      reportAccountId,
+      compare,
+      previousRange.from,
+      previousRange.to,
+      summaryFilters.categoryIds?.join(',') ?? '',
+    ],
   )
   const breakdown = useAsync(
-    () => getBreakdown(accountId, 'category', type, range.from, range.to, categoryIds),
+    () =>
+      getBreakdown(
+        accountId,
+        by,
+        flowType,
+        range.from,
+        range.to,
+        by === 'category' ? categoryIds : [],
+        undefined,
+        compare,
+      ),
     [
       'report-breakdown',
       accountId,
-      type,
+      by,
+      flowType,
       range.from,
       range.to,
-      categoryIds.join(','),
+      by === 'category' ? categoryIds.join(',') : '',
+      compare,
     ],
   )
 
@@ -78,11 +115,22 @@ export function FlowsTab({
   const returns = totals?.returnsMinor ?? 0
   const netExpenses = totals ? Math.abs(totals.expensesMinor) - returns : 0
   const netIncome = totals ? totals.incomeMinor - returns : 0
-  const total = type === 'expense' ? netExpenses : netIncome
+  const total =
+    flowType === 'expense' ? netExpenses : flowType === 'income' ? netIncome : netIncome - netExpenses
+  const previousNetIncome = previous.data
+    ? previous.data.incomeMinor - previous.data.returnsMinor
+    : null
+  const previousNetExpenses = previous.data
+    ? Math.abs(previous.data.expensesMinor) - previous.data.returnsMinor
+    : null
   const previousTotal = previous.data
-    ? type === 'expense'
-      ? Math.abs(previous.data.expensesMinor) - previous.data.returnsMinor
-      : previous.data.incomeMinor - previous.data.returnsMinor
+    ? flowType === 'expense'
+      ? previousNetExpenses
+      : flowType === 'income'
+        ? previousNetIncome
+        : previousNetIncome !== null && previousNetExpenses !== null
+          ? previousNetIncome - previousNetExpenses
+          : null
     : null
   const days = Math.max(1, daysBetween(range.from, range.to) || 0)
   const average = total / days
@@ -92,25 +140,47 @@ export function FlowsTab({
   const fractionDigits = totals?.fractionDigits ?? 2
   const error = summary.error ?? breakdown.error
 
-  const label = type === 'expense' ? t`Spent` : t`Income`
-  const title = type === 'expense' ? t`Spending by category` : t`Income by category`
+  const sideLabel =
+    flowType === 'expense' ? t`Spent` : flowType === 'income' ? t`Income` : t`Period balance`
+  const byLabel =
+    by === 'category'
+      ? t`category`
+      : by === 'payee'
+        ? t`payee`
+        : by === 'method'
+          ? t`method`
+          : t`tag`
+  const title =
+    flowType === 'expense'
+      ? t`Spending by ${byLabel}`
+      : flowType === 'income'
+        ? t`Income by ${byLabel}`
+        : t`Flows by ${byLabel}`
   const categoryOptions =
     categories.data?.map((category) => ({
       value: String(category.id),
       label: category.label,
     })) ?? []
-  const accountOptions = [
-    { value: 'all', label: t`All accounts` },
-    ...accounts.map((account) => ({
-      value: String(account.id),
-      label: account.label,
-    })),
-  ]
   const childrenOf = (id: number) =>
     (categories.data ?? []).some((category) => category.parentId === id)
   const canDrill = (item: BreakdownItem) =>
+    by === 'category' &&
     childrenOf(item.id) &&
     !(categoryIds.length === 1 && categoryIds[0] === item.id)
+  const breakdownItems = breakdown.data?.items ?? []
+  const movers = compare
+    ? breakdownItems
+        .filter((item) => item.previousAmountMinor !== undefined)
+        .map((item) => ({
+          item,
+          delta: item.amountMinor - (item.previousAmountMinor ?? 0),
+        }))
+        .filter((entry) => entry.delta !== 0)
+        .sort((a, b) =>
+          flowType === 'both' ? Math.abs(b.delta) - Math.abs(a.delta) : b.delta - a.delta,
+        )
+        .slice(0, 3)
+    : []
 
   return (
     <>
@@ -119,16 +189,38 @@ export function FlowsTab({
           {describeError(error, t`Could not load this report.`)}
         </div>
       ) : null}
+
+      <div className="segmented flow-side-toggle" role="group" aria-label={t`Flow side`}>
+        {(
+          [
+            ['expense', t`Spending`],
+            ['income', t`Income`],
+            ['both', t`Both`],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={flowType === value ? 'active' : ''}
+            aria-pressed={flowType === value}
+            onClick={() => onFlowTypeChange(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="kpis">
         <Kpi
-          label={label}
-          tone={type === 'expense' ? 'rose' : 'mint'}
+          label={sideLabel}
+          tone={flowType === 'expense' ? 'rose' : 'mint'}
           value={
             <Money
               scope="totals"
               amountMinor={total}
               currency={currency}
               fractionDigits={fractionDigits}
+              showSign={flowType === 'both'}
             />
           }
           foot={
@@ -136,33 +228,49 @@ export function FlowsTab({
               current={total}
               previous={previousTotal}
               compare={compare}
-              lowerIsBetter={type === 'expense'}
+              lowerIsBetter={flowType === 'expense'}
             />
           }
         />
-        <Kpi
-          label={useMonthlyAverage ? t`Monthly average` : t`Daily average`}
-          tone="sky"
-          value={
-            <Money
-              scope="totals"
-              amountMinor={useMonthlyAverage ? monthly : average}
-              currency={currency}
-              fractionDigits={fractionDigits}
-            />
-          }
-          foot={t`${plural(days, {
-            one: '# day in the period',
-            other: '# days in the period',
-          })}`}
-        />
+        {flowType === 'both' ? (
+          <Kpi
+            label={t`Income`}
+            tone="mint"
+            value={
+              <Money
+                scope="totals"
+                amountMinor={netIncome}
+                currency={currency}
+                fractionDigits={fractionDigits}
+              />
+            }
+            foot={<Delta current={netIncome} previous={previousNetIncome} compare={compare} />}
+          />
+        ) : (
+          <Kpi
+            label={useMonthlyAverage ? t`Monthly average` : t`Daily average`}
+            tone="sky"
+            value={
+              <Money
+                scope="totals"
+                amountMinor={useMonthlyAverage ? monthly : average}
+                currency={currency}
+                fractionDigits={fractionDigits}
+              />
+            }
+            foot={t`${plural(days, {
+              one: '# day in the period',
+              other: '# days in the period',
+            })}`}
+          />
+        )}
         <Kpi
           label={t`Operations`}
           tone="lav"
           value={totals?.count ?? 0}
           foot={t`${range.from} – ${range.to}`}
         />
-        {type === 'expense' ? (
+        {flowType === 'expense' ? (
           <Kpi
             label={t`Refunds`}
             tone="lav"
@@ -176,7 +284,7 @@ export function FlowsTab({
             }
             foot={t`Already subtracted from what you spent`}
           />
-        ) : (
+        ) : flowType === 'income' ? (
           <Kpi
             label={t`Share of total`}
             tone="lav"
@@ -189,11 +297,32 @@ export function FlowsTab({
             }
             foot={t`Income compared with spending`}
           />
+        ) : (
+          <Kpi
+            label={t`Spent`}
+            tone="rose"
+            value={
+              <Money
+                scope="totals"
+                amountMinor={netExpenses}
+                currency={currency}
+                fractionDigits={fractionDigits}
+              />
+            }
+            foot={
+              <Delta
+                current={netExpenses}
+                previous={previousNetExpenses}
+                compare={compare}
+                lowerIsBetter
+              />
+            }
+          />
         )}
       </div>
 
       <EvolutionCard
-        type={type}
+        type={flowType}
         range={range}
         previousRange={previousRange}
         compare={compare}
@@ -205,29 +334,24 @@ export function FlowsTab({
       <Card title={t`Filters`}>
         <div className="report-filters flows-filters">
           <label className="field compact-field">
-            <span>{t`Account`}</span>
-            <SearchSelect
-              ariaLabel={t`Filter by account`}
-              value={accountFilter}
-              options={accountOptions}
-              onChange={setAccountFilter}
-            />
+            <span>{t`Group by`}</span>
+            <select value={by} onChange={(event) => setBy(event.target.value as BreakdownBy)}>
+              <option value="category">{t`Category`}</option>
+              <option value="payee">{t`Payee`}</option>
+              <option value="method">{t`Method`}</option>
+              <option value="tag">{t`Tag`}</option>
+            </select>
           </label>
-          <MultiPicker
-            ariaLabel={t`Filter by category`}
-            options={categoryOptions}
-            values={categoryIds.map(String)}
-            onChange={(values) => onCategoryIds([...new Set(values.map(Number))])}
-          />
-          {accountFilter !== 'all' || categoryIds.length > 0 ? (
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => {
-                setAccountFilter('all')
-                onCategoryIds([])
-              }}
-            >
+          {by === 'category' ? (
+            <MultiPicker
+              ariaLabel={t`Filter by category`}
+              options={categoryOptions}
+              values={categoryIds.map(String)}
+              onChange={(values) => onCategoryIds([...new Set(values.map(Number))])}
+            />
+          ) : null}
+          {by === 'category' && categoryIds.length > 0 ? (
+            <button type="button" className="btn ghost" onClick={() => onCategoryIds([])}>
               {t`Reset filters`}
             </button>
           ) : null}
@@ -242,22 +366,74 @@ export function FlowsTab({
                 one: '# group',
                 other: '# groups',
               })} · ${range.from} – ${range.to} · percentages on the filtered total`
-            : t`Grouped by category, including split parts`
+            : by === 'category'
+              ? t`Grouped by category, including split parts`
+              : t`Grouped for the selected period`
         }
-        items={breakdown.data?.items ?? []}
+        items={breakdownItems}
         currency={breakdown.data?.currency ?? currency}
         fractionDigits={breakdown.data?.fractionDigits ?? fractionDigits}
-        type={type}
+        type={flowType}
         canDrill={canDrill}
         onOpen={setSelected}
-        onDrill={(item) => onCategoryIds([item.id])}
+        onDrill={by === 'category' ? (item) => onCategoryIds([item.id]) : undefined}
+        action={
+          <ExportCsvButton
+            filename={`informes-flows-${flowType}-${by}-${range.from}-${range.to}.csv`}
+            rows={[
+              [
+                t`Label`,
+                t`Amount (minor units)`,
+                t`Currency`,
+                t`Share (%)`,
+                t`Transactions`,
+                ...(compare ? [t`Previous amount (minor units)`] : []),
+              ],
+              ...breakdownItems.map((item) => [
+                item.label,
+                item.amountMinor,
+                breakdown.data?.currency ?? currency,
+                item.share,
+                item.count,
+                ...(compare ? [item.previousAmountMinor ?? 0] : []),
+              ]),
+            ]}
+          />
+        }
       />
+
+      {movers.length > 0 ? (
+        <Card
+          title={t`Biggest changes`}
+          description={t`The groups that moved most against the previous period.`}
+        >
+          <div className="summary-rows">
+            {movers.map(({ item, delta }) => (
+              <div className="summary-row" key={`${item.id}-${item.label}`}>
+                <span>{item.label}</span>
+                <strong>
+                  <Money
+                    scope="totals"
+                    amountMinor={delta}
+                    currency={breakdown.data?.currency ?? currency}
+                    fractionDigits={breakdown.data?.fractionDigits ?? fractionDigits}
+                    showSign
+                  />
+                </strong>
+                <button type="button" className="link" onClick={() => setSelected(item)}>
+                  {t`View operations`}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       {selected ? (
         <ReportPanel
           accountId={reportAccountId}
-          by="category"
-          type={type}
+          by={by}
+          type={flowType}
           from={range.from}
           to={range.to}
           item={selected}

@@ -223,4 +223,23 @@ class BalanceMathTest {
         )
         assertEquals(listOf(150L, 175L), total.map { it.balanceMinor })
     }
+
+    @Test
+    fun `assets minus debts reconciles with the net total at every point`() {
+        val total = totalBalanceSeriesWithAssetsDebts(
+            listOf(
+                listOf(BalancePointDto("2026-11-01", 100), BalancePointDto("2026-11-02", -40)),
+                listOf(BalancePointDto("2026-11-01", -70), BalancePointDto("2026-11-02", 25))
+            )
+        )
+        assertEquals(listOf(30L, -15L), total.map { it.balanceMinor })
+        assertEquals(listOf(100L, 25L), total.map { it.assetsMinor })
+        assertEquals(listOf(70L, 40L), total.map { it.debtsMinor })
+        total.forEach { point ->
+            assertEquals(
+                point.balanceMinor,
+                (point.assetsMinor ?: 0L) - (point.debtsMinor ?: 0L)
+            )
+        }
+    }
 }

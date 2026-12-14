@@ -11,16 +11,18 @@ import { formatDate, formatPercent } from '../../format'
 import { useAsync } from '../../hooks'
 import { useHistoryPanel } from '../../navigation'
 import { Money } from '../../privacy'
-import type { ReportBalanceRange, ReportTab } from '../../preferences'
+import type { ReportBalanceRange, ReportFlowType, ReportTab } from '../../preferences'
 import type { ChartGrouping } from '../Chart'
 import { ReportPanel } from '../ReportPanel'
 import { BalanceCard } from './BalanceCard'
 import type { BalanceMode } from './BalanceCard'
-import { loadBudgetProgresses, budgetStateLabel } from './budgetProgress'
+import { AnnualSection } from './AnnualSection'
+import { loadBudgetProgresses, budgetStateLabel, budgetTransactionsSearch } from './budgetProgress'
 import { BreakdownCard, Card, Delta, EvolutionCard, Kpi } from './shared'
 
 interface SummaryTabProps {
   accounts: Account[]
+  accountId: number | 'all'
   accountIds: number[]
   onAccountIds: (ids: number[]) => void
   range: { from: string; to: string }
@@ -35,11 +37,14 @@ interface SummaryTabProps {
   balanceRangeValue: { from: string; to: string }
   balanceMode: BalanceMode
   onBalanceMode: (mode: BalanceMode) => void
-  onOpenTab: (tab: ReportTab, categoryId?: number) => void
+  onOpenTab: (tab: ReportTab, categoryId?: number, flowType?: ReportFlowType) => void
+  onNavigate: (url: string) => void
+  onOpenMonth: (range: { from: string; to: string }) => void
 }
 
 export function SummaryTab({
   accounts,
+  accountId,
   accountIds,
   onAccountIds,
   range,
@@ -55,23 +60,36 @@ export function SummaryTab({
   balanceMode,
   onBalanceMode,
   onOpenTab,
+  onNavigate,
+  onOpenMonth,
 }: SummaryTabProps) {
   const [selected, setSelected] = useState<BreakdownItem | null>(null)
   const closeSelected = useHistoryPanel(selected !== null, () => setSelected(null))
+  const summaryAccountId = accountId === 'all' ? 0 : accountId
   const summary = useAsync(
-    () => getReportSummary(0, range.from, range.to),
-    ['report-summary', range.from, range.to],
+    () => getReportSummary(summaryAccountId, range.from, range.to),
+    ['report-summary', summaryAccountId, range.from, range.to],
   )
   const previous = useAsync(
     () =>
       compare
-        ? getReportSummary(0, previousRange.from, previousRange.to)
+        ? getReportSummary(summaryAccountId, previousRange.from, previousRange.to)
         : Promise.resolve(null),
-    ['report-summary-previous', compare, previousRange.from, previousRange.to],
+    ['report-summary-previous', summaryAccountId, compare, previousRange.from, previousRange.to],
   )
   const breakdown = useAsync(
-    () => getBreakdown('all', 'category', 'expense', range.from, range.to),
-    ['report-breakdown', range.from, range.to],
+    () =>
+      getBreakdown(
+        accountId,
+        'category',
+        'expense',
+        range.from,
+        range.to,
+        [],
+        undefined,
+        compare,
+      ),
+    ['report-breakdown', summaryAccountId, range.from, range.to, compare],
   )
   const investments = useAsync(() => getInvestments(), ['report-investments'])
   const budgets = useAsync(() => loadBudgetProgresses(), ['report-budgets'])
@@ -189,6 +207,16 @@ export function SummaryTab({
         />
       </div>
 
+      <EvolutionCard
+        type="both"
+        range={range}
+        previousRange={previousRange}
+        compare={compare}
+        grouping={grouping}
+        homeCurrency={accountId === 'all' ? homeCurrency : currency}
+        accountId={accountId}
+      />
+
       <BalanceCard
         accounts={reportAccounts}
         selectedIds={accountIds}
@@ -203,15 +231,6 @@ export function SummaryTab({
         compact
       />
 
-      <EvolutionCard
-        type="both"
-        range={range}
-        previousRange={previousRange}
-        compare={compare}
-        grouping={grouping}
-        homeCurrency={homeCurrency}
-      />
-
       <BreakdownCard
         title={t`Main spending categories`}
         description={t`The categories that took the largest share of your spending.`}
@@ -220,7 +239,7 @@ export function SummaryTab({
         fractionDigits={breakdown.data?.fractionDigits ?? fractionDigits}
         type="expense"
         drillLabel={t`Open in spending`}
-        onDrill={(item) => onOpenTab('expenses', item.id)}
+        onDrill={(item) => onOpenTab('flows', item.id, 'expense')}
         onOpen={setSelected}
       />
 
@@ -328,13 +347,32 @@ export function SummaryTab({
               <span>{t`Over the limit`}</span>
               <strong>{over.length}</strong>
             </div>
+            {[...over, ...warn].slice(0, 3).map((entry) => (
+              <div className="summary-row" key={entry.budget.id}>
+                <span>
+                  {entry.budget.title} ·{' '}
+                  {budgetStateLabel(entry.progress) === 'over'
+                    ? t`Over the limit`
+                    : t`Close to the limit`}
+                </span>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => onNavigate(budgetTransactionsSearch(entry))}
+                >
+                  {t`See operations`}
+                </button>
+              </div>
+            ))}
           </div>
         </Card>
       </div>
 
+      <AnnualSection accountId={accountId} onOpenMonth={onOpenMonth} />
+
       {selected ? (
         <ReportPanel
-          accountId={0}
+          accountId={summaryAccountId}
           by="category"
           type="expense"
           from={range.from}

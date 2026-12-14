@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import { plural, t } from '@lingui/core/macro'
 import type { Account } from '../../types'
-import { getBalanceSeries } from '../../api'
+import { getBalanceSeries, getInvestments } from '../../api'
 import { useAsync } from '../../hooks'
+import { useHistoryPanel } from '../../navigation'
 import { Money } from '../../privacy'
 import type { ReportBalanceRange } from '../../preferences'
+import { ReportPanel } from '../ReportPanel'
 import { BalanceCard } from './BalanceCard'
 import type { BalanceMode } from './BalanceCard'
-import { Card } from './shared'
+import { Card, ExportCsvButton } from './shared'
 
 interface AccountsTabProps {
   accounts: Account[]
@@ -19,6 +22,7 @@ interface AccountsTabProps {
   range: { from: string; to: string }
   mode: BalanceMode
   onMode: (mode: BalanceMode) => void
+  onOpenInvestments?: () => void
 }
 
 export function AccountsTab({
@@ -32,7 +36,10 @@ export function AccountsTab({
   range,
   mode,
   onMode,
+  onOpenInvestments,
 }: AccountsTabProps) {
+  const [panelAccount, setPanelAccount] = useState<{ id: number; label: string } | null>(null)
+  const closePanel = useHistoryPanel(panelAccount !== null, () => setPanelAccount(null))
   const reportAccounts = accounts.filter(
     (account) =>
       account.portfolioRole === 'NONE' && !account.excludeFromTotals && !account.sealed,
@@ -58,11 +65,62 @@ export function AccountsTab({
       reportAccounts.find((account) => account.id === entry.id)?.currentBalanceMinor ?? end
     return { ...entry, start, end, current, change: end - start }
   })
+  const investments = useAsync(() => getInvestments(), ['report-investments'])
+  // Assets/debts KPIs come from the totals series when the server splits
+  // them; before that (or on an older server) only the net is shown.
+  const totalsWithSplit = (balances.data?.totals ?? []).filter((entry) =>
+    entry.series.some((point) => point.assetsMinor != null),
+  )
 
   return (
     <>
       <div className="kpis">
-        {[...byCurrency.entries()].map(([currency, value], index) => (
+        {totalsWithSplit.length > 0
+          ? totalsWithSplit.flatMap((entry) => {
+              const last = entry.series.at(-1)
+              const cards = [
+                {
+                  key: 'assets',
+                  label: t`Assets (${entry.currency})`,
+                  tone: 'mint',
+                  value: last?.assetsMinor ?? 0,
+                },
+                {
+                  key: 'debts',
+                  label: t`Debts (${entry.currency})`,
+                  tone: 'rose',
+                  value: last?.debtsMinor ?? 0,
+                },
+                {
+                  key: 'net',
+                  label: t`Net (${entry.currency})`,
+                  tone: 'lav',
+                  value: last?.balanceMinor ?? entry.startBalanceMinor,
+                },
+              ]
+              return cards.map((card) => (
+                <div className={`kpi ${card.tone}`} key={`${entry.currency}-${card.key}`}>
+                  <div className="kpi-label">{card.label}</div>
+                  <div className="kpi-value">
+                    <Money
+                      scope="totals"
+                      amountMinor={card.value}
+                      currency={entry.currency}
+                      fractionDigits={entry.fractionDigits}
+                      showSign={card.key === 'net'}
+                    />
+                  </div>
+                  <div className="kpi-foot">
+                    {t`${plural(
+                      reportAccounts.filter((account) => account.currency === entry.currency)
+                        .length,
+                      { one: '# account', other: '# accounts' },
+                    )}`}
+                  </div>
+                </div>
+              ))
+            })
+          : [...byCurrency.entries()].map(([currency, value], index) => (
           <div className={`kpi ${index === 0 ? 'mint' : index === 1 ? 'sky' : 'lav'}`} key={currency}>
             <div className="kpi-label">{t`Money available (${currency})`}</div>
             <div className="kpi-value">
@@ -101,7 +159,30 @@ export function AccountsTab({
 
       <Card
         title={t`Accounts`}
-        description={t`The current balance and the movement of the selected period.`}
+        description={t`The current balance and the movement of the selected period. Accounts only, without portfolios.`}
+        action={
+          <ExportCsvButton
+            filename={`informes-patrimonio-accounts-${range.from}-${range.to}.csv`}
+            rows={[
+              [
+                t`Account`,
+                t`Currency`,
+                t`Current balance (minor units)`,
+                t`Money in (minor units)`,
+                t`Money out (minor units)`,
+                t`Balance change (minor units)`,
+              ],
+              ...rows.map((entry) => [
+                entry.label,
+                entry.currency,
+                entry.current,
+                entry.periodIncomeMinor,
+                entry.periodExpensesMinor,
+                entry.change,
+              ]),
+            ]}
+          />
+        }
       >
         <div className="table-scroll">
           <table className="table report-table">
@@ -165,6 +246,13 @@ export function AccountsTab({
                       }}
                     >
                       {t`Show in chart`}
+                    </button>{' '}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => setPanelAccount({ id: entry.id, label: entry.label })}
+                    >
+                      {t`View movements`}
                     </button>
                   </td>
                 </tr>
@@ -176,6 +264,47 @@ export function AccountsTab({
           <p className="card-note report-note">{t`Choose one or more accounts to compare them.`}</p>
         ) : null}
       </Card>
+
+      {investments.data && investments.data.totals.length > 0 ? (
+        <Card
+          title={t`Portfolios`}
+          description={t`Valued with the last price you entered. Kept apart from the accounts above.`}
+          action={
+            onOpenInvestments ? (
+              <button type="button" className="link" onClick={onOpenInvestments}>
+                {t`See investments`}
+              </button>
+            ) : null
+          }
+        >
+          <div className="summary-rows">
+            {investments.data.totals.map((entry) => (
+              <div className="summary-row" key={entry.currency}>
+                <span>{entry.currency}</span>
+                <strong>
+                  <Money
+                    scope="totals"
+                    amountMinor={entry.valuationMinor}
+                    currency={entry.currency}
+                    fractionDigits={entry.fractionDigits}
+                  />
+                </strong>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {panelAccount ? (
+        <ReportPanel
+          accountId={panelAccount.id}
+          type="both"
+          from={range.from}
+          to={range.to}
+          accountRangeLabel={panelAccount.label}
+          onClose={closePanel}
+        />
+      ) : null}
     </>
   )
 }

@@ -1,8 +1,10 @@
 import { t } from '@lingui/core/macro'
 import type {
   Account,
+  Annual,
   Breakdown,
   Budget,
+  BudgetVariance,
   AccountTypeEntry,
   BudgetAllocation,
   BudgetBreakdown,
@@ -398,16 +400,33 @@ export const updateBudget = (id: number, payload: BudgetWrite) =>
 export const deleteBudget = (id: number) =>
   request<void>(`/budgets/${id}`, { method: 'DELETE' })
 
+export interface ReportSummaryFilters {
+  categoryIds?: number[]
+  payeeIds?: number[]
+  methodIds?: number[]
+  tagIds?: number[]
+  statuses?: string[]
+}
+
 export const getReportSummary = (
   accountId: number,
   from: string,
   to: string,
+  filters: ReportSummaryFilters = {},
   signal?: AbortSignal,
-) =>
-  request<ReportSummary>(
-    `/reports/summary?accountId=${accountId}&from=${from}&to=${to}`,
-    { signal },
-  )
+) => {
+  const params = new URLSearchParams({ accountId: String(accountId), from, to })
+  for (const [name, values] of [
+    ['categoryId', filters.categoryIds],
+    ['payeeId', filters.payeeIds],
+    ['methodId', filters.methodIds],
+    ['tagId', filters.tagIds],
+    ['status', filters.statuses],
+  ] as const) {
+    for (const value of values ?? []) params.append(name, String(value))
+  }
+  return request<ReportSummary>(`/reports/summary?${params.toString()}`, { signal })
+}
 
 export const getBreakdown = (
   accountId: number | 'all',
@@ -417,6 +436,7 @@ export const getBreakdown = (
   to: string,
   categoryIds: number[] = [],
   signal?: AbortSignal,
+  comparePrevious = false,
 ) => {
   const params = new URLSearchParams({
     accountId: String(accountId),
@@ -426,8 +446,23 @@ export const getBreakdown = (
     to,
   })
   for (const id of categoryIds) params.append('categoryId', String(id))
+  if (comparePrevious) params.set('compare', 'previous')
   return request<Breakdown>(`/reports/breakdown?${params.toString()}`, { signal })
 }
+
+export const getBudgetVariance = (
+  accountId: number | 'all',
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+) =>
+  request<BudgetVariance[]>(
+    `/reports/budget-variance?accountId=${accountId}&from=${from}&to=${to}`,
+    { signal },
+  )
+
+export const getAnnual = (accountId: number | 'all', to: string, signal?: AbortSignal) =>
+  request<Annual>(`/reports/annual?accountId=${accountId}&to=${to}`, { signal })
 
 export const getBalanceSeries = (
   accountIds: number[],
@@ -476,6 +511,20 @@ export const getReportTransactions = (
 ) =>
   request<Page<Transaction>>(
     `/reports/transactions?accountId=${accountId}&by=${by}&id=${groupId}` +
+      `&type=${type}&from=${from}&to=${to}&limit=100&offset=0`,
+    { signal },
+  )
+
+/** Every movement of one account in a range, transfers included. */
+export const getAccountTransactions = (
+  accountId: number,
+  type: 'expense' | 'income' | 'both',
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+) =>
+  request<Page<Transaction>>(
+    `/reports/transactions?accountId=${accountId}` +
       `&type=${type}&from=${from}&to=${to}&limit=100&offset=0`,
     { signal },
   )

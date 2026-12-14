@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import { t } from '@lingui/core/macro'
 import type { InvestmentAsset, InvestmentPortfolio } from '../../types'
 import { describeError, getInvestments, getPrices } from '../../api'
-import { formatDate, formatMoney } from '../../format'
+import { formatDate, formatMoney, formatPercent } from '../../format'
 import { useAsync } from '../../hooks'
 import { Money, useMoney } from '../../privacy'
 import { SearchSelect } from '../SearchSelect'
@@ -72,7 +72,13 @@ function PriceHistory({
   )
 }
 
-export function InvestmentsTab({ homeCurrency }: { homeCurrency: string }) {
+export function InvestmentsTab({
+  homeCurrency,
+  onOpenPortfolio,
+}: {
+  homeCurrency: string
+  onOpenPortfolio?: (id: number) => void
+}) {
   const [portfolioId, setPortfolioId] = useState('all')
   const [expanded, setExpanded] = useState<string | null>(null)
   const investments = useAsync(() => getInvestments(), ['report-investments'])
@@ -187,6 +193,7 @@ export function InvestmentsTab({ homeCurrency }: { homeCurrency: string }) {
           portfolio={portfolio}
           expanded={expanded}
           onExpand={(key) => setExpanded((current) => (current === key ? null : key))}
+          onOpenPortfolio={onOpenPortfolio}
         />
       ))}
     </>
@@ -288,14 +295,32 @@ function PortfolioCard({
   portfolio,
   expanded,
   onExpand,
+  onOpenPortfolio,
 }: {
   portfolio: InvestmentPortfolio
   expanded: string | null
   onExpand: (key: string) => void
+  onOpenPortfolio?: (id: number) => void
 }) {
+  const assetsTotal = portfolio.assets.reduce((sum, asset) => sum + asset.valuationMinor, 0)
+  const cashShare =
+    portfolio.valuationMinor > 0 ? (portfolio.cashMinor * 100) / portfolio.valuationMinor : 0
+  const assetsShare =
+    portfolio.valuationMinor > 0 ? (assetsTotal * 100) / portfolio.valuationMinor : 0
   return (
     <Card
       title={portfolio.label}
+      action={
+        onOpenPortfolio ? (
+          <button
+            type="button"
+            className="link"
+            onClick={() => onOpenPortfolio(portfolio.id)}
+          >
+            {t`Open portfolio`}
+          </button>
+        ) : null
+      }
       description={
         portfolio.lastValuationDate
           ? t`Last manual valuation ${formatDate(portfolio.lastValuationDate, {
@@ -306,6 +331,40 @@ function PortfolioCard({
           : t`No manual valuation yet · ${portfolio.currency}`
       }
     >
+      {portfolio.valuationMinor > 0 ? (
+        <div className="summary-rows">
+          <div className="summary-row">
+            <span>{t`Cash`}</span>
+            <strong>
+              {formatPercent(cashShare)} ·{' '}
+              <Money
+                scope="totals"
+                amountMinor={portfolio.cashMinor}
+                currency={portfolio.currency}
+                fractionDigits={portfolio.fractionDigits}
+              />
+            </strong>
+          </div>
+          <div className="summary-row">
+            <span>{t`Assets`}</span>
+            <strong>
+              {formatPercent(assetsShare)} ·{' '}
+              <Money
+                scope="totals"
+                amountMinor={assetsTotal}
+                currency={portfolio.currency}
+                fractionDigits={portfolio.fractionDigits}
+              />
+            </strong>
+          </div>
+          <div className="budget-report-bar" aria-hidden="true">
+            <div
+              className="budget-report-fill assigned"
+              style={{ width: `${Math.min(cashShare, 100)}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
       {portfolio.assets.length === 0 ? (
         <p className="card-note report-note">{t`This portfolio has no products.`}</p>
       ) : (
@@ -316,6 +375,7 @@ function PortfolioCard({
                 <th>{t`Product`}</th>
                 <th className="num">{t`Quantity`}</th>
                 <th className="num">{t`Current value`}</th>
+                <th className="num">{t`Weight`}</th>
                 <th className="num">{t`Result`}</th>
                 <th>{t`Price date`}</th>
               </tr>
@@ -350,6 +410,11 @@ function PortfolioCard({
                           currency={portfolio.currency}
                           fractionDigits={portfolio.fractionDigits}
                         />
+                      </td>
+                      <td className="num">
+                        {assetsTotal > 0
+                          ? formatPercent((asset.valuationMinor * 100) / assetsTotal)
+                          : '—'}
                       </td>
                       <td className="num">
                         {asset.costKnown && asset.resultMinor !== null ? (
@@ -391,7 +456,7 @@ function PortfolioCard({
                     </tr>
                     {expanded === key ? (
                       <tr>
-                        <td colSpan={5}>
+                        <td colSpan={6}>
                           <PriceHistory
                             asset={asset}
                             portfolioCurrency={portfolio.currency}

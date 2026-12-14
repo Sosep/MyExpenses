@@ -7,6 +7,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #. placeholder {0}: reportAccounts.filter((account) => account.currency === currency).length
+#. placeholder {0}: reportAccounts.filter((account) => account.currency === entry.currency) .length
 #: src/components/reports/AccountsTab.tsx
 msgid "{0, plural, one {# account} other {# accounts}}"
 msgstr "{0, plural, one {# account} other {# accounts}}"
@@ -29,7 +30,7 @@ msgid "{0, plural, one {# group} other {# groups}} · {1} – {2} · percentages
 msgstr "{0, plural, one {# group} other {# groups}} · {1} – {2} · percentages on the filtered total"
 
 #. placeholder {0}: item.count
-#. placeholder {0}: page.data?.total ?? item.count
+#. placeholder {0}: page.data?.total ?? item?.count ?? 0
 #: src/components/ReportPanel.tsx
 #: src/components/reports/shared.tsx
 msgid "{0, plural, one {# transaction} other {# transactions}}"
@@ -45,6 +46,13 @@ msgstr "{0, plural, one {Total of # account} other {Total of # accounts}}"
 #: src/components/reports/FlowsTab.tsx
 msgid "{0} – {1}"
 msgstr "{0} – {1}"
+
+#. placeholder {0}: formatDate(data.from, { day: '2-digit', month: 'short', year: 'numeric' })
+#. placeholder {1}: formatDate(data.to, { day: '2-digit', month: 'short', year: 'numeric' })
+#. placeholder {2}: data.currency
+#: src/components/reports/AnnualSection.tsx
+msgid "{0} – {1} · {2}"
+msgstr "{0} – {1} · {2}"
 
 #. placeholder {0}: range.from
 #. placeholder {1}: range.to
@@ -200,6 +208,10 @@ msgstr "1 month"
 msgid "1 year"
 msgstr "1 year"
 
+#: src/components/reports/BudgetsTab.tsx
+msgid "12-month history"
+msgstr "12-month history"
+
 #: src/components/reports/BalanceCard.tsx
 msgid "2 years"
 msgstr "2 years"
@@ -246,7 +258,6 @@ msgstr "Above the purchase cost"
 #: src/components/Budgets.tsx
 #: src/components/reports/AccountsTab.tsx
 #: src/components/reports/BudgetsTab.tsx
-#: src/components/reports/FlowsTab.tsx
 #: src/components/Shell.tsx
 #: src/components/TradeEditor.tsx
 #: src/components/TransactionEditor.tsx
@@ -288,7 +299,6 @@ msgstr "Account types"
 
 #: src/components/reports/AccountsTab.tsx
 #: src/components/reports/BalanceCard.tsx
-#: src/components/reports/ReportsSection.tsx
 msgid "Accounts"
 msgstr "Accounts"
 
@@ -325,7 +335,6 @@ msgid "All"
 msgstr "All"
 
 #: src/components/reports/BudgetsTab.tsx
-#: src/components/reports/FlowsTab.tsx
 msgid "All accounts"
 msgstr "All accounts"
 
@@ -373,6 +382,10 @@ msgstr "Already subtracted from what you spent"
 msgid "Amount"
 msgstr "Amount"
 
+#: src/components/reports/FlowsTab.tsx
+msgid "Amount (minor units)"
+msgstr "Amount (minor units)"
+
 #: src/components/TransactionEditor.tsx
 msgid "Amount (signed)"
 msgstr "Amount (signed)"
@@ -419,8 +432,33 @@ msgid "Asset symbol"
 msgstr "Asset symbol"
 
 #: src/components/Dashboard.tsx
+#: src/components/reports/BalanceCard.tsx
+#: src/components/reports/InvestmentsTab.tsx
 msgid "Assets"
 msgstr "Assets"
+
+#. placeholder {0}: entry.currency
+#: src/components/reports/AccountsTab.tsx
+msgid "Assets ({0})"
+msgstr "Assets ({0})"
+
+#: src/components/reports/BalanceCard.tsx
+msgid "Assets and debts"
+msgstr "Assets and debts"
+
+#: src/components/reports/BudgetsTab.tsx
+msgid "Assigned"
+msgstr "Assigned"
+
+#. placeholder {0}: entry.periodStart
+#. placeholder {1}: entry.periodEnd
+#: src/components/reports/BudgetsTab.tsx
+msgid "Assigned against spending by category · {0} – {1}"
+msgstr "Assigned against spending by category · {0} – {1}"
+
+#: src/components/reports/BudgetsTab.tsx
+msgid "Assigned against spending, month by month."
+msgstr "Assigned against spending, month by month."
 
 #: src/components/Dashboard.tsx
 msgid "At the latest stored prices"
@@ -439,6 +477,10 @@ msgstr "Backups and exports stored on the phone"
 msgid "Balance change"
 msgstr "Balance change"
 
+#: src/components/reports/AccountsTab.tsx
+msgid "Balance change (minor units)"
+msgstr "Balance change (minor units)"
+
 #: src/components/reports/SummaryTab.tsx
 msgid "Balance divided by income"
 msgstr "Balance divided by income"
@@ -451,9 +493,13 @@ msgstr "Balanced"
 msgid "Below the purchase cost"
 msgstr "Below the purchase cost"
 
-#: src/components/Reports.tsx
-#~ msgid "Both"
-#~ msgstr "Both"
+#: src/components/reports/FlowsTab.tsx
+msgid "Biggest changes"
+msgstr "Biggest changes"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Both"
+msgstr "Both"
 
 #: src/components/Reports.tsx
 #~ msgid "Breakdown by"
@@ -461,6 +507,7 @@ msgstr "Below the purchase cost"
 
 #: src/components/BudgetDetailPanel.tsx
 #: src/components/BudgetEditor.tsx
+#: src/components/reports/BudgetsTab.tsx
 msgid "Budget"
 msgstr "Budget"
 
@@ -524,6 +571,14 @@ msgstr "Budget title"
 msgid "Budgets"
 msgstr "Budgets"
 
+#: src/components/reports/AnnualSection.tsx
+msgid "Budgets assigned"
+msgstr "Budgets assigned"
+
+#: src/components/reports/AnnualSection.tsx
+msgid "Budgets assigned (minor units)"
+msgstr "Budgets assigned (minor units)"
+
 #: src/components/reports/BudgetsTab.tsx
 msgid "Budgets close to or over their limit, marked with text and an icon."
 msgstr "Budgets close to or over their limit, marked with text and an icon."
@@ -568,6 +623,7 @@ msgid "Carried over from an earlier period"
 msgstr "Carried over from an earlier period"
 
 #: src/components/Dashboard.tsx
+#: src/components/reports/InvestmentsTab.tsx
 msgid "Cash"
 msgstr "Cash"
 
@@ -584,11 +640,13 @@ msgstr "Categories"
 msgid "Categories, methods, tags, currencies and prices."
 msgstr "Categories, methods, tags, currencies and prices."
 
-#: src/components/Reports.tsx
-#~ msgid "category"
-#~ msgstr "category"
+#: src/components/reports/FlowsTab.tsx
+msgid "category"
+msgstr "category"
 
 #: src/components/Dashboard.tsx
+#: src/components/reports/BudgetsTab.tsx
+#: src/components/reports/FlowsTab.tsx
 #: src/components/TransactionEditor.tsx
 #: src/components/TransactionPanel.tsx
 #: src/components/Transactions.tsx
@@ -756,6 +814,10 @@ msgstr "Could not load the balances."
 msgid "Could not load the breakdown."
 msgstr "Could not load the breakdown."
 
+#: src/components/reports/BudgetsTab.tsx
+msgid "Could not load the budget comparison."
+msgstr "Could not load the budget comparison."
+
 #: src/components/Budgets.tsx
 #: src/components/reports/BudgetsTab.tsx
 msgid "Could not load the budgets."
@@ -778,12 +840,17 @@ msgid "Could not load the files."
 msgstr "Could not load the files."
 
 #: src/components/BudgetDetailPanel.tsx
+#: src/components/reports/BudgetsTab.tsx
 msgid "Could not load the history."
 msgstr "Could not load the history."
 
 #: src/components/reports/InvestmentsTab.tsx
 msgid "Could not load the investments."
 msgstr "Could not load the investments."
+
+#: src/components/reports/AnnualSection.tsx
+msgid "Could not load the last 12 months."
+msgstr "Could not load the last 12 months."
 
 #: src/components/TradeEditor.tsx
 msgid "Could not load the operation."
@@ -908,7 +975,9 @@ msgid "Currencies and assets"
 msgstr "Currencies and assets"
 
 #: src/components/AccountEditor.tsx
+#: src/components/reports/AccountsTab.tsx
 #: src/components/reports/BalanceCard.tsx
+#: src/components/reports/FlowsTab.tsx
 msgid "Currency"
 msgstr "Currency"
 
@@ -931,6 +1000,10 @@ msgstr "Currency type"
 #: src/components/reports/AccountsTab.tsx
 msgid "Current balance"
 msgstr "Current balance"
+
+#: src/components/reports/AccountsTab.tsx
+msgid "Current balance (minor units)"
+msgstr "Current balance (minor units)"
 
 #: src/components/reports/InvestmentsTab.tsx
 #: src/components/reports/SummaryTab.tsx
@@ -976,6 +1049,15 @@ msgstr "Date"
 #: src/components/Transactions.tsx
 msgid "Day"
 msgstr "Day"
+
+#: src/components/reports/BalanceCard.tsx
+msgid "Debts"
+msgstr "Debts"
+
+#. placeholder {0}: entry.currency
+#: src/components/reports/AccountsTab.tsx
+msgid "Debts ({0})"
+msgstr "Debts ({0})"
 
 #: src/components/BudgetDetailPanel.tsx
 msgid "default"
@@ -1070,6 +1152,10 @@ msgstr "Detail"
 #: src/components/TransactionPanel.tsx
 msgid "Details"
 msgstr "Details"
+
+#: src/components/reports/BudgetsTab.tsx
+msgid "Difference"
+msgstr "Difference"
 
 #: src/components/BudgetEditor.tsx
 msgid "Different amount this period"
@@ -1251,6 +1337,10 @@ msgstr "Expense"
 msgid "Expenses"
 msgstr "Expenses"
 
+#: src/components/reports/shared.tsx
+msgid "Export CSV"
+msgstr "Export CSV"
+
 #: src/components/TradeEditor.tsx
 #: src/components/Trades.tsx
 msgid "Fee"
@@ -1274,8 +1364,8 @@ msgid "Filter"
 msgstr "Filter"
 
 #: src/components/reports/FlowsTab.tsx
-msgid "Filter by account"
-msgstr "Filter by account"
+#~ msgid "Filter by account"
+#~ msgstr "Filter by account"
 
 #: src/components/reports/FlowsTab.tsx
 #: src/components/Transactions.tsx
@@ -1332,6 +1422,18 @@ msgstr "Filters"
 msgid "Filters ({activeFilterCount})"
 msgstr "Filters ({activeFilterCount})"
 
+#: src/components/reports/FlowsTab.tsx
+msgid "Flow side"
+msgstr "Flow side"
+
+#: src/components/reports/ReportsSection.tsx
+msgid "Flows"
+msgstr "Flows"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Flows by {byLabel}"
+msgstr "Flows by {byLabel}"
+
 #: src/components/AppData.tsx
 msgid "Fraction digits"
 msgstr "Fraction digits"
@@ -1363,6 +1465,7 @@ msgstr "From account"
 msgid "Funding"
 msgstr "Funding"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/Transactions.tsx
 msgid "Group by"
 msgstr "Group by"
@@ -1370,6 +1473,10 @@ msgstr "Group by"
 #: src/components/reports/FlowsTab.tsx
 msgid "Grouped by category, including split parts"
 msgstr "Grouped by category, including split parts"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Grouped for the selected period"
+msgstr "Grouped for the selected period"
 
 #: src/components/reports/BalanceCard.tsx
 msgid "Grouping"
@@ -1426,13 +1533,17 @@ msgstr "Includes subcategories"
 #: src/components/AppData.tsx
 #: src/components/Chart.tsx
 #: src/components/Dashboard.tsx
+#: src/components/reports/AnnualSection.tsx
 #: src/components/reports/FlowsTab.tsx
-#: src/components/reports/ReportsSection.tsx
 #: src/components/reports/SummaryTab.tsx
 #: src/components/TransactionEditor.tsx
 #: src/components/Transactions.tsx
 msgid "Income"
 msgstr "Income"
+
+#: src/components/reports/AnnualSection.tsx
+msgid "Income (minor units)"
+msgstr "Income (minor units)"
 
 #: src/components/Dashboard.tsx
 msgid "Income and expenses"
@@ -1450,13 +1561,21 @@ msgstr "Income and expenses for the selected period"
 msgid "Income and expenses over time"
 msgstr "Income and expenses over time"
 
+#: src/components/reports/AnnualSection.tsx
+msgid "Income and spending by month"
+msgstr "Income and spending by month"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Income by {byLabel}"
+msgstr "Income by {byLabel}"
+
 #: src/components/Reports.tsx
 #~ msgid "Income by {noun}"
 #~ msgstr "Income by {noun}"
 
 #: src/components/reports/FlowsTab.tsx
-msgid "Income by category"
-msgstr "Income by category"
+#~ msgid "Income by category"
+#~ msgstr "Income by category"
 
 #: src/components/reports/FlowsTab.tsx
 msgid "Income compared with spending"
@@ -1465,6 +1584,10 @@ msgstr "Income compared with spending"
 #: src/components/Dashboard.tsx
 msgid "Income minus expenses"
 msgstr "Income minus expenses"
+
+#: src/components/reports/AnnualSection.tsx
+msgid "Income, spending and budgets month by month."
+msgstr "Income, spending and budgets month by month."
 
 #: src/components/reports/InvestmentsTab.tsx
 #: src/components/reports/ReportsSection.tsx
@@ -1479,12 +1602,17 @@ msgstr "Its parts are deleted too."
 msgid "Known purchase cost"
 msgstr "Known purchase cost"
 
+#: src/components/reports/FlowsTab.tsx
+msgid "Label"
+msgstr "Label"
+
 #: src/components/Shell.tsx
 msgid "Language"
 msgstr "Language"
 
 #: src/components/BudgetDetailPanel.tsx
 #: src/components/Dashboard.tsx
+#: src/components/reports/AnnualSection.tsx
 msgid "Last 12 months"
 msgstr "Last 12 months"
 
@@ -1549,6 +1677,8 @@ msgstr "Loading files…"
 #: src/App.tsx
 #: src/components/BudgetDetailPanel.tsx
 #: src/components/ReportPanel.tsx
+#: src/components/reports/AnnualSection.tsx
+#: src/components/reports/BudgetsTab.tsx
 #: src/components/reports/InvestmentsTab.tsx
 #: src/components/reports/shared.tsx
 #: src/components/reports/SummaryTab.tsx
@@ -1576,10 +1706,11 @@ msgstr "Manual prices used for the portfolio valuation"
 msgid "Manual valuations from oldest to newest. They are not live quotes."
 msgstr "Manual valuations from oldest to newest. They are not live quotes."
 
-#: src/components/Reports.tsx
-#~ msgid "method"
-#~ msgstr "method"
+#: src/components/reports/FlowsTab.tsx
+msgid "method"
+msgstr "method"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/TransactionEditor.tsx
 #: src/components/TransactionPanel.tsx
 #: src/components/Transactions.tsx
@@ -1615,6 +1746,10 @@ msgstr "Money available ({currency})"
 msgid "Money in"
 msgstr "Money in"
 
+#: src/components/reports/AccountsTab.tsx
+msgid "Money in (minor units)"
+msgstr "Money in (minor units)"
+
 #: src/components/reports/SummaryTab.tsx
 msgid "Money invested"
 msgstr "Money invested"
@@ -1623,6 +1758,11 @@ msgstr "Money invested"
 msgid "Money out"
 msgstr "Money out"
 
+#: src/components/reports/AccountsTab.tsx
+msgid "Money out (minor units)"
+msgstr "Money out (minor units)"
+
+#: src/components/reports/AnnualSection.tsx
 #: src/components/Transactions.tsx
 msgid "Month"
 msgstr "Month"
@@ -1634,6 +1774,7 @@ msgstr "Month"
 msgid "Monthly"
 msgstr "Monthly"
 
+#: src/components/reports/AnnualSection.tsx
 #: src/components/reports/FlowsTab.tsx
 msgid "Monthly average"
 msgstr "Monthly average"
@@ -1672,11 +1813,22 @@ msgstr "Name"
 msgid "Needs attention"
 msgstr "Needs attention"
 
-#: src/components/Reports.tsx
-#~ msgid "Net"
-#~ msgstr "Net"
+#: src/components/reports/AnnualSection.tsx
+#: src/components/reports/BalanceCard.tsx
+msgid "Net"
+msgstr "Net"
+
+#. placeholder {0}: entry.currency
+#: src/components/reports/AccountsTab.tsx
+msgid "Net ({0})"
+msgstr "Net ({0})"
+
+#: src/components/reports/AnnualSection.tsx
+msgid "Net (minor units)"
+msgstr "Net (minor units)"
 
 #: src/components/Dashboard.tsx
+#: src/components/reports/ReportsSection.tsx
 msgid "Net worth"
 msgstr "Net worth"
 
@@ -1777,6 +1929,7 @@ msgstr "No budgets"
 msgid "No budgets yet"
 msgstr "No budgets yet"
 
+#: src/components/reports/BudgetsTab.tsx
 #: src/components/TransactionEditor.tsx
 #: src/components/Transactions.tsx
 msgid "No category"
@@ -1786,6 +1939,10 @@ msgstr "No category"
 msgid "No change vs the previous period"
 msgstr "No change vs the previous period"
 
+#: src/components/reports/BudgetsTab.tsx
+msgid "No complete budget period falls inside this range, so no limit can be compared here. Limits are monthly: try a whole month, quarter or year."
+msgstr "No complete budget period falls inside this range, so no limit can be compared here. Limits are monthly: try a whole month, quarter or year."
+
 #: src/components/Files.tsx
 msgid "No files yet"
 msgstr "No files yet"
@@ -1794,6 +1951,10 @@ msgstr "No files yet"
 #: src/components/BudgetFilterFields.tsx
 msgid "No filter: the whole account"
 msgstr "No filter: the whole account"
+
+#: src/components/reports/BudgetsTab.tsx
+msgid "No history for this budget yet."
+msgstr "No history for this budget yet."
 
 #: src/components/LineChart.tsx
 msgid "No history to draw yet"
@@ -1927,6 +2088,14 @@ msgstr "Only when the cost is known"
 msgid "Open in spending"
 msgstr "Open in spending"
 
+#: src/components/reports/AnnualSection.tsx
+msgid "Open month"
+msgstr "Open month"
+
+#: src/components/reports/InvestmentsTab.tsx
+msgid "Open portfolio"
+msgstr "Open portfolio"
+
 #: src/components/reports/BudgetsTab.tsx
 msgid "Open the budget"
 msgstr "Open the budget"
@@ -1952,6 +2121,7 @@ msgstr "Operation saved."
 msgid "Operation type"
 msgstr "Operation type"
 
+#: src/components/reports/AnnualSection.tsx
 #: src/components/reports/FlowsTab.tsx
 #: src/components/Trades.tsx
 msgid "Operations"
@@ -2034,10 +2204,11 @@ msgstr "Parts"
 msgid "Password"
 msgstr "Password"
 
-#: src/components/Reports.tsx
-#~ msgid "payee"
-#~ msgstr "payee"
+#: src/components/reports/FlowsTab.tsx
+msgid "payee"
+msgstr "payee"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/TransactionEditor.tsx
 #: src/components/TransactionPanel.tsx
 #: src/components/Transactions.tsx
@@ -2066,6 +2237,7 @@ msgstr "Period"
 msgid "Period amount"
 msgstr "Period amount"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/reports/SummaryTab.tsx
 msgid "Period balance"
 msgstr "Period balance"
@@ -2087,6 +2259,14 @@ msgstr "Portfolio created."
 #: src/components/AccountEditor.tsx
 msgid "Portfolio name"
 msgstr "Portfolio name"
+
+#: src/components/reports/AccountsTab.tsx
+msgid "Portfolios"
+msgstr "Portfolios"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Previous amount (minor units)"
+msgstr "Previous amount (minor units)"
 
 #: src/components/Budgets.tsx
 msgid "Previous month"
@@ -2281,6 +2461,7 @@ msgstr "saved this month"
 msgid "Saving…"
 msgstr "Saving…"
 
+#: src/components/reports/AnnualSection.tsx
 #: src/components/reports/SummaryTab.tsx
 msgid "Savings rate"
 msgstr "Savings rate"
@@ -2317,11 +2498,13 @@ msgstr "See budgets"
 msgid "See how the money in your accounts has changed over time."
 msgstr "See how the money in your accounts has changed over time."
 
+#: src/components/reports/AccountsTab.tsx
 #: src/components/reports/SummaryTab.tsx
 msgid "See investments"
 msgstr "See investments"
 
 #: src/components/reports/BudgetsTab.tsx
+#: src/components/reports/SummaryTab.tsx
 msgid "See operations"
 msgstr "See operations"
 
@@ -2342,9 +2525,21 @@ msgstr "Set for this period"
 #~ msgid "Settings (next milestone)"
 #~ msgstr "Settings (next milestone)"
 
+#: src/components/reports/BudgetsTab.tsx
+msgid "Share"
+msgstr "Share"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Share (%)"
+msgstr "Share (%)"
+
 #: src/components/reports/FlowsTab.tsx
 msgid "Share of total"
 msgstr "Share of total"
+
+#: src/components/reports/shared.tsx
+msgid "Show amounts to export"
+msgstr "Show amounts to export"
 
 #: src/components/reports/AccountsTab.tsx
 msgid "Show in chart"
@@ -2397,16 +2592,24 @@ msgstr "Source"
 msgid "Source portfolio"
 msgstr "Source portfolio"
 
-#: src/components/reports/ReportsSection.tsx
+#: src/components/reports/AnnualSection.tsx
+#: src/components/reports/FlowsTab.tsx
 msgid "Spending"
 msgstr "Spending"
+
+#: src/components/reports/AnnualSection.tsx
+msgid "Spending (minor units)"
+msgstr "Spending (minor units)"
+
+#: src/components/reports/FlowsTab.tsx
+msgid "Spending by {byLabel}"
+msgstr "Spending by {byLabel}"
 
 #: src/components/Reports.tsx
 #~ msgid "Spending by {noun}"
 #~ msgstr "Spending by {noun}"
 
 #: src/components/BudgetDetailPanel.tsx
-#: src/components/reports/FlowsTab.tsx
 msgid "Spending by category"
 msgstr "Spending by category"
 
@@ -2463,10 +2666,11 @@ msgstr "Switch to dark"
 msgid "Symbol"
 msgstr "Symbol"
 
-#: src/components/Reports.tsx
-#~ msgid "tag"
-#~ msgstr "tag"
+#: src/components/reports/FlowsTab.tsx
+msgid "tag"
+msgstr "tag"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/Transactions.tsx
 msgid "Tag"
 msgstr "Tag"
@@ -2528,8 +2732,12 @@ msgid "The currency is used by an account or a transaction and cannot be deleted
 msgstr "The currency is used by an account or a transaction and cannot be deleted."
 
 #: src/components/reports/AccountsTab.tsx
-msgid "The current balance and the movement of the selected period."
-msgstr "The current balance and the movement of the selected period."
+#~ msgid "The current balance and the movement of the selected period."
+#~ msgstr "The current balance and the movement of the selected period."
+
+#: src/components/reports/AccountsTab.tsx
+msgid "The current balance and the movement of the selected period. Accounts only, without portfolios."
+msgstr "The current balance and the movement of the selected period. Accounts only, without portfolios."
 
 #: src/components/Dashboard.tsx
 msgid "The first buy creates the asset here."
@@ -2538,6 +2746,10 @@ msgstr "The first buy creates the asset here."
 #: src/api.ts
 msgid "The free version tracks one portfolio. More need the Professional licence."
 msgstr "The free version tracks one portfolio. More need the Professional licence."
+
+#: src/components/reports/FlowsTab.tsx
+msgid "The groups that moved most against the previous period."
+msgstr "The groups that moved most against the previous period."
 
 #: src/components/TransactionPanel.tsx
 msgid "The linked side is deleted too."
@@ -2630,7 +2842,7 @@ msgstr "To"
 msgid "To account"
 msgstr "To account"
 
-#: src/components/reports/BalanceCard.tsx
+#: src/components/reports/AnnualSection.tsx
 #: src/components/TransactionPanel.tsx
 msgid "Total"
 msgstr "Total"
@@ -2676,6 +2888,7 @@ msgstr "Transaction saved."
 #~ msgstr "Transaction type"
 
 #: src/components/Dashboard.tsx
+#: src/components/reports/FlowsTab.tsx
 #: src/components/Shell.tsx
 #: src/components/Trades.tsx
 #: src/components/Transactions.tsx
@@ -2720,6 +2933,10 @@ msgstr "Try again"
 msgid "Type"
 msgstr "Type"
 
+#: src/components/reports/BudgetsTab.tsx
+msgid "Unattributed"
+msgstr "Unattributed"
+
 #: src/components/BudgetDetailPanel.tsx
 msgid "Uncategorized"
 msgstr "Uncategorized"
@@ -2763,10 +2980,19 @@ msgstr "Value date"
 msgid "Valued with the last price you entered, not a live quote."
 msgstr "Valued with the last price you entered, not a live quote."
 
+#: src/components/reports/AccountsTab.tsx
+msgid "Valued with the last price you entered. Kept apart from the accounts above."
+msgstr "Valued with the last price you entered. Kept apart from the accounts above."
+
 #: src/components/Dashboard.tsx
 msgid "View all"
 msgstr "View all"
 
+#: src/components/reports/AccountsTab.tsx
+msgid "View movements"
+msgstr "View movements"
+
+#: src/components/reports/FlowsTab.tsx
 #: src/components/reports/shared.tsx
 msgid "View operations"
 msgstr "View operations"
@@ -2799,6 +3025,10 @@ msgstr "Week {0} · {1}"
 #: src/components/reports/BudgetsTab.tsx
 msgid "Weekly"
 msgstr "Weekly"
+
+#: src/components/reports/InvestmentsTab.tsx
+msgid "Weight"
+msgstr "Weight"
 
 #: src/components/TransactionEditor.tsx
 msgid "What do you want to add?"

@@ -366,6 +366,7 @@ export default function App({ initialLocale: initial }: { initialLocale: Locale 
           ) : activeView === 'reports' ? (
             <ReportsSection
               accounts={accounts}
+              accountId={accountId}
               homeCurrency={meta.homeCurrency}
               onNavigate={navigate}
             />

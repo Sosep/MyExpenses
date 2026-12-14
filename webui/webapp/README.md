@@ -179,12 +179,14 @@ El detalle de una transacción abre una entrada de historial: atrás lo cierra.
 | `?view=transactions&q=cafe` | Busca en descripción, beneficiario y referencia |
 | `?view=transactions&status=CLEARED&transfer=false` | Estado y transferencias |
 | `?view=reports` | Informes: abre Resumen |
-| `?view=reports&tab=expenses` / `income` / `accounts` / `investments` / `budgets` | Abre esa pestaña |
+| `?view=reports&tab=flows` / `accounts` / `investments` / `budgets` | Abre esa pestaña (`tab=expenses\|income` antiguos abren Flujos en su lado) |
+| `?view=reports&tab=flows&flowType=income\|both` | Flujos en el lado indicado (se recuerda entre visitas) |
 | `?view=reports&period=week\|month\|quarter\|year\|lastYear\|custom` | Periodo global; con `custom` usa `from`/`to` |
 | `?view=reports&tab=accounts&accountId=2` | Abre Cuentas en modo Por cuenta con esa cuenta |
 | `?view=reports&tab=expenses&reportCategory=2` | Filtra Gastos por esa categoría (también `income` en Ingresos) |
 | `?view=reports&compare=previous` | Compara con el periodo anterior |
-| `?view=reports&balanceRange=y1&balanceMode=perAccount` | Histórico de saldos por cuenta |
+| `?view=reports&balanceRange=y1&balanceMode=perAccount` | Histórico de saldos por cuenta (`balanceMode=assetsDebts` es el modo por defecto: activos y deudas) |
+| `?view=reports&tab=flows&compare=previous` | Flujos con delta por fila y bloque de mayores cambios |
 | `?view=reports&mixedCurrency=1` | El histórico devuelve dos divisas sin convertirlas |
 | `?view=reports&noHistory=1` | Histórico con un solo punto (estado de pocos datos) |
 | `?view=reports&costUnknown=1` | Inversiones con coste desconocido y resultado oculto |

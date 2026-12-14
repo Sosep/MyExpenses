@@ -1056,6 +1056,91 @@ class ApiRoutesTest {
     }
 
     @Test
+    fun `breakdown with compare previous merges the previous period`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get(
+            "/api/v1/reports/breakdown?accountId=1&by=category&type=expense" +
+                "&from=2026-11-01&to=2026-11-30&compare=previous"
+        )
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = response.bodyAsText()
+        assertTrue(body.contains("\"previousTotalMinor\":150000"))
+        assertTrue(body.contains("\"previousAmountMinor\":90000"))
+        // Leisure only existed before: it stays with a zero current amount.
+        assertTrue(body.contains("Leisure"))
+        assertTrue(body.contains("\"previousAmountMinor\":60000"))
+    }
+
+    @Test
+    fun `breakdown with invalid compare is a 400`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get(
+            "/api/v1/reports/breakdown?accountId=1&by=category&type=expense" +
+                "&from=2026-11-01&to=2026-11-30&compare=next"
+        )
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("invalid_compare"))
+    }
+
+    @Test
+    fun `summary passes its criteria to the data source`() = testApplication {
+        val fake = FakeDataSource()
+        installRoutes(fake)
+        val response = client.get(
+            "/api/v1/reports/summary?accountId=1&from=2026-11-01&to=2026-11-30" +
+                "&categoryId=2&payeeId=3&methodId=4&status=CLEARED"
+        )
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(listOf(2L), fake.lastSummaryFilters.categoryIds)
+        assertEquals(listOf(3L), fake.lastSummaryFilters.payeeIds)
+        assertEquals(listOf(4L), fake.lastSummaryFilters.methodIds)
+        assertEquals(listOf("CLEARED"), fake.lastSummaryFilters.statuses)
+    }
+
+    @Test
+    fun `budget variance returns allocated and spent per category`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get(
+            "/api/v1/reports/budget-variance?from=2026-11-01&to=2026-11-30"
+        )
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = response.bodyAsText()
+        assertTrue(body.contains("\"budgetId\":1"))
+        assertTrue(body.contains("\"allocatedMinor\":40000"))
+        assertTrue(body.contains("\"varianceMinor\":9000"))
+        assertTrue(body.contains("\"unaccountedMinor\":200"))
+    }
+
+    @Test
+    fun `annual returns twelve months with server totals`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get("/api/v1/reports/annual?accountId=1&to=2026-11-30")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = response.bodyAsText()
+        assertTrue(body.contains("\"from\":\"2025-12-01\""))
+        assertTrue(body.contains("\"month\":\"2026-11\""))
+        assertTrue(body.contains("\"budgetAllocatedMinor\":40000"))
+        assertTrue(body.contains("\"avgMonthlyNetMinor\":120000"))
+    }
+
+    @Test
+    fun `report transactions without group list one account range`() = testApplication {
+        val fake = FakeDataSource()
+        installRoutes(fake)
+        val response = client.get(
+            "/api/v1/reports/transactions?accountId=1&from=2026-11-01&to=2026-11-30"
+        )
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(null, fake.lastReportTransactionsBy)
+
+        val all = client.get(
+            "/api/v1/reports/transactions?accountId=all&from=2026-11-01&to=2026-11-30"
+        )
+        assertEquals(HttpStatusCode.BadRequest, all.status)
+        assertTrue(all.bodyAsText().contains("invalid_filter"))
+    }
+
+    @Test
     fun `grouped accepts all accounts`() = testApplication {
         val fake = FakeDataSource()
         installRoutes(fake)
@@ -1102,6 +1187,9 @@ private fun ApplicationTestBuilder.installRoutes(dataSource: WebApiDataSource) {
     }
 }
 
+// The fake implements the whole interface for the route tests; it grows
+// with the API by design, so the size rule does not apply to it.
+@Suppress("LargeClass")
 private class FakeDataSource : WebApiDataSource {
     var created: TransactionWriteDto? = null
     var createdTransfer: TransferWriteDto? = null
@@ -1114,6 +1202,8 @@ private class FakeDataSource : WebApiDataSource {
     var lastGroupFilters: TransactionQueryFilters = TransactionQueryFilters()
     var lastGroupAccountId: Long? = null
     var lastBreakdownCategories: List<Long> = emptyList()
+    var lastSummaryFilters: TransactionQueryFilters = TransactionQueryFilters()
+    var lastReportTransactionsBy: String? = "unset"
     var lastBalanceIds: List<Long> = emptyList()
     var lastGranularity: String? = null
     var uiPreferences = UiPreferencesDto()
@@ -1305,8 +1395,14 @@ private class FakeDataSource : WebApiDataSource {
 
     override suspend fun deleteBudget(id: Long) = id == 1L
 
-    override fun summary(accountId: Long, from: LocalDate, to: LocalDate) =
-        ReportSummaryDto(
+    override fun summary(
+        accountId: Long,
+        from: LocalDate,
+        to: LocalDate,
+        filters: TransactionQueryFilters
+    ): ReportSummaryDto {
+        lastSummaryFilters = filters
+        return ReportSummaryDto(
             accountId = accountId,
             from = from.toString(),
             to = to.toString(),
@@ -1318,6 +1414,7 @@ private class FakeDataSource : WebApiDataSource {
             count = 12,
             returnsMinor = 5000
         )
+    }
 
     override fun breakdown(
         accountId: Long,
@@ -1325,21 +1422,41 @@ private class FakeDataSource : WebApiDataSource {
         type: String,
         from: LocalDate,
         to: LocalDate,
-        categoryIds: List<Long>
-    ) = BreakdownDto(
-        accountId = accountId,
-        from = from.toString(),
-        to = to.toString(),
-        by = by,
-        type = type,
-        currency = "EUR",
-        fractionDigits = 2,
-        totalMinor = 180000,
-        items = listOf(
-            BreakdownItemDto(1, "Food > Groceries", 120000, 8, 66.67),
-            BreakdownItemDto(2, "Transport", 60000, 4, 33.33)
+        categoryIds: List<Long>,
+        comparePrevious: Boolean
+    ): BreakdownDto {
+        lastBreakdownCategories = categoryIds
+        val current = BreakdownDto(
+            accountId = accountId,
+            from = from.toString(),
+            to = to.toString(),
+            by = by,
+            type = type,
+            currency = "EUR",
+            fractionDigits = 2,
+            totalMinor = 180000,
+            items = listOf(
+                BreakdownItemDto(1, "Food > Groceries", 120000, 8, 66.67),
+                BreakdownItemDto(2, "Transport", 60000, 4, 33.33)
+            )
         )
-    ).also { lastBreakdownCategories = categoryIds }
+        if (!comparePrevious) return current
+        val previous = BreakdownDto(
+            accountId = accountId,
+            from = from.minusDays(30).toString(),
+            to = from.minusDays(1).toString(),
+            by = by,
+            type = type,
+            currency = "EUR",
+            fractionDigits = 2,
+            totalMinor = 150000,
+            items = listOf(
+                BreakdownItemDto(1, "Food > Groceries", 90000, 6, 60.0),
+                BreakdownItemDto(3, "Leisure", 60000, 3, 40.0)
+            )
+        )
+        return mergeBreakdownWithPrevious(current, previous)
+    }
 
     override fun balanceSeries(
         accounts: List<AccountDto>,
@@ -1380,8 +1497,18 @@ private class FakeDataSource : WebApiDataSource {
                     periodIncomeMinor = 300000L * accounts.size,
                     periodExpensesMinor = -180000L * accounts.size,
                     series = listOf(
-                        BalancePointDto(from.toString(), 100000L * accounts.size),
-                        BalancePointDto(to.toString(), 420000L * accounts.size)
+                        BalancePointDto(
+                            from.toString(),
+                            100000L * accounts.size,
+                            assetsMinor = 100000L * accounts.size,
+                            debtsMinor = 0L
+                        ),
+                        BalancePointDto(
+                            to.toString(),
+                            420000L * accounts.size,
+                            assetsMinor = 420000L * accounts.size,
+                            debtsMinor = 0L
+                        )
                     )
                 )
             )
@@ -1432,14 +1559,83 @@ private class FakeDataSource : WebApiDataSource {
 
     override fun reportTransactions(
         accountId: Long,
-        by: String,
-        groupId: Long,
+        by: String?,
+        groupId: Long?,
         type: String,
         from: LocalDate,
         to: LocalDate,
         limit: Int,
         offset: Int
-    ) = PageDto(items = listOf(sample), total = 1, limit = limit, offset = offset)
+    ): PageDto<TransactionDto> {
+        lastReportTransactionsBy = by
+        return PageDto(items = listOf(sample), total = 1, limit = limit, offset = offset)
+    }
+
+    override suspend fun budgetVariance(
+        accountId: Long?,
+        from: LocalDate,
+        to: LocalDate
+    ) = listOf(
+        BudgetVarianceDto(
+            budgetId = 1,
+            title = "Groceries",
+            accountId = accountId ?: 1,
+            currency = "EUR",
+            fractionDigits = 2,
+            grouping = "MONTH",
+            periodStart = from.toString(),
+            periodEnd = to.toString(),
+            allocatedMinor = 40000,
+            spentMinor = 31200,
+            remainingMinor = 8800,
+            unaccountedMinor = 200,
+            categories = listOf(
+                BudgetVarianceCategoryDto(
+                    categoryId = 2,
+                    label = "Food > Groceries",
+                    level = 2,
+                    parentId = 1,
+                    allocatedMinor = 40000,
+                    spentMinor = 31000,
+                    varianceMinor = 9000,
+                    share = 99.36
+                )
+            )
+        )
+    )
+
+    override suspend fun annual(accountId: Long, to: LocalDate): AnnualDto {
+        val first = to.withDayOfMonth(1).minusMonths(11)
+        val months = (0..11).map { offset ->
+            val month = first.plusMonths(offset.toLong())
+            AnnualMonthDto(
+                month = month.toString().take(7),
+                incomeMinor = 300000,
+                expensesMinor = -180000,
+                netMinor = 120000,
+                count = 12,
+                budgetAllocatedMinor = 40000
+            )
+        }
+        return AnnualDto(
+            accountId = accountId,
+            from = first.toString(),
+            to = to.toString(),
+            currency = "EUR",
+            fractionDigits = 2,
+            months = months,
+            totals = AnnualTotalsDto(
+                incomeMinor = 3600000,
+                expensesMinor = -2160000,
+                netMinor = 1440000,
+                count = 144,
+                avgMonthlyIncomeMinor = 300000,
+                avgMonthlyExpensesMinor = -180000,
+                avgMonthlyNetMinor = 120000,
+                budgetAllocatedMinor = 480000
+            )
+        )
+    }
 
     override suspend fun budgets() = listOf(sampleBudget())
 

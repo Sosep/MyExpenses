@@ -11,7 +11,8 @@ import { scheduleUpload, STORAGE_KEYS } from './uiPreferences'
  * switches) live next to the feature that owns them; this module covers the
  * screen-level choices.
  */
-export type ReportTab = 'summary' | 'expenses' | 'income' | 'accounts' | 'investments' | 'budgets'
+export type ReportTab = 'summary' | 'flows' | 'accounts' | 'investments' | 'budgets'
+export type ReportFlowType = 'expense' | 'income' | 'both'
 export type ReportPeriod = 'week' | 'month' | 'quarter' | 'year' | 'lastYear' | 'custom'
 export type ReportCompare = 'none' | 'previous'
 export type ReportBalanceRange = 'm1' | 'm3' | 'm6' | 'y1' | 'y2' | 'y5' | 'all' | 'custom'
@@ -19,6 +20,7 @@ export type TransactionType = 'all' | 'expense' | 'income'
 
 export interface ReportPreferences {
   tab: ReportTab
+  flowType: ReportFlowType
   period: ReportPeriod
   customFrom: string
   customTo: string
@@ -31,12 +33,12 @@ export interface ReportPreferences {
 
 const REPORT_TABS: readonly ReportTab[] = [
   'summary',
-  'expenses',
-  'income',
+  'flows',
   'accounts',
   'investments',
   'budgets',
 ]
+const REPORT_FLOW_TYPES: readonly ReportFlowType[] = ['expense', 'income', 'both']
 const REPORT_PERIODS: readonly ReportPeriod[] = [
   'week',
   'month',
@@ -60,6 +62,7 @@ const TRANSACTION_TYPES: readonly TransactionType[] = ['all', 'expense', 'income
 
 const KEYS = {
   reportTab: STORAGE_KEYS.reportTab,
+  reportFlowType: STORAGE_KEYS.reportFlowType,
   reportPeriod: STORAGE_KEYS.reportPeriod,
   reportCustomFrom: STORAGE_KEYS.reportCustomFrom,
   reportCustomTo: STORAGE_KEYS.reportCustomTo,
@@ -118,8 +121,21 @@ function idList(key: string): number[] {
 }
 
 export function readReportPreferences(defaultFrom: string, defaultTo: string): ReportPreferences {
+  // A stored pre-Flows choice still names its side: expenses/income open
+  // Flows on that side instead of resetting to the default tab.
+  const storedTab = read(KEYS.reportTab)
+  const legacyFlowType: ReportFlowType | null =
+    storedTab === 'expenses' ? 'expense' : storedTab === 'income' ? 'income' : null
+  const tab: ReportTab =
+    storedTab !== null && (REPORT_TABS as readonly string[]).includes(storedTab)
+      ? (storedTab as ReportTab)
+      : legacyFlowType !== null
+        ? 'flows'
+        : 'summary'
   return {
-    tab: oneOf(KEYS.reportTab, REPORT_TABS, 'summary'),
+    tab,
+    flowType:
+      legacyFlowType ?? oneOf(KEYS.reportFlowType, REPORT_FLOW_TYPES, 'expense'),
     period: oneOf(KEYS.reportPeriod, REPORT_PERIODS, 'month'),
     customFrom: date(KEYS.reportCustomFrom, defaultFrom),
     customTo: date(KEYS.reportCustomTo, defaultTo),
@@ -133,6 +149,7 @@ export function readReportPreferences(defaultFrom: string, defaultTo: string): R
 
 export function rememberReportPreferences(preferences: ReportPreferences): void {
   remember(KEYS.reportTab, preferences.tab)
+  remember(KEYS.reportFlowType, preferences.flowType)
   remember(KEYS.reportPeriod, preferences.period)
   remember(KEYS.reportCustomFrom, preferences.customFrom)
   remember(KEYS.reportCustomTo, preferences.customTo)
@@ -142,6 +159,7 @@ export function rememberReportPreferences(preferences: ReportPreferences): void 
   remember(KEYS.reportBalanceTo, preferences.balanceTo)
   remember(KEYS.reportAccountIds, preferences.accountIds.join(','))
   scheduleUpload('reportTab', preferences.tab)
+  scheduleUpload('reportFlowType', preferences.flowType)
   scheduleUpload('reportPeriod', preferences.period)
   scheduleUpload('reportCustomFrom', preferences.customFrom)
   scheduleUpload('reportCustomTo', preferences.customTo)

@@ -48,6 +48,8 @@ data class UiPreferencesDto(
     val reportAllAccounts: Boolean? = null,
     /** Informes section: tab, shared period and comparison. */
     val reportTab: String? = null,
+    /** Last Flows side seen (expense, income or both); persists across visits. */
+    val reportFlowType: String? = null,
     val reportPeriod: String? = null,
     val reportCustomFrom: String? = null,
     val reportCustomTo: String? = null,
@@ -505,7 +507,11 @@ data class ReportSummaryDto(
 @Keep
 data class BalancePointDto(
     val date: String,
-    val balanceMinor: Long
+    val balanceMinor: Long,
+    /** Sum of the positive account balances at this date (totals only). */
+    val assetsMinor: Long? = null,
+    /** Magnitude of the negative account balances at this date (totals only). */
+    val debtsMinor: Long? = null
 )
 
 @Keep
@@ -611,7 +617,11 @@ data class BreakdownItemDto(
     val label: String,
     val amountMinor: Long,
     val count: Long,
-    val share: Double
+    val share: Double,
+    /** Previous period figures, only present with `compare=previous`. */
+    val previousAmountMinor: Long? = null,
+    val previousCount: Long? = null,
+    val previousShare: Double? = null
 )
 
 @Keep
@@ -624,7 +634,76 @@ data class BreakdownDto(
     val currency: String,
     val fractionDigits: Int,
     val totalMinor: Long,
-    val items: List<BreakdownItemDto>
+    val items: List<BreakdownItemDto>,
+    /** Total of the previous period, only present with `compare=previous`. */
+    val previousTotalMinor: Long? = null
+)
+
+/** One budget against its real spending in a range of complete periods. */
+@Keep
+data class BudgetVarianceDto(
+    val budgetId: Long,
+    val title: String,
+    val accountId: Long,
+    val currency: String,
+    val fractionDigits: Int,
+    val grouping: String,
+    val periodStart: String,
+    val periodEnd: String,
+    /** Null when the range contains no complete period of this budget. */
+    val allocatedMinor: Long? = null,
+    val spentMinor: Long,
+    val remainingMinor: Long? = null,
+    val unaccountedMinor: Long,
+    val categories: List<BudgetVarianceCategoryDto>
+)
+
+@Keep
+data class BudgetVarianceCategoryDto(
+    val categoryId: Long,
+    val label: String?,
+    val level: Int,
+    val parentId: Long?,
+    val allocatedMinor: Long,
+    val spentMinor: Long,
+    /** Allocated minus spent; negative means over the budget. */
+    val varianceMinor: Long,
+    val share: Double
+)
+
+/** One month of the trailing 12-month annual report. */
+@Keep
+data class AnnualMonthDto(
+    val month: String,
+    val incomeMinor: Long,
+    val expensesMinor: Long,
+    val netMinor: Long,
+    val count: Long,
+    /** Monthly budgets allocated to this month; omitted when none apply. */
+    val budgetAllocatedMinor: Long? = null
+)
+
+@Keep
+data class AnnualTotalsDto(
+    val incomeMinor: Long,
+    val expensesMinor: Long,
+    val netMinor: Long,
+    val count: Long,
+    val avgMonthlyIncomeMinor: Long,
+    val avgMonthlyExpensesMinor: Long,
+    val avgMonthlyNetMinor: Long,
+    val budgetAllocatedMinor: Long? = null
+)
+
+@Keep
+data class AnnualDto(
+    val accountId: Long,
+    val from: String,
+    val to: String,
+    val currency: String,
+    val fractionDigits: Int,
+    val months: List<AnnualMonthDto>,
+    val totals: AnnualTotalsDto
 )
 
 @Keep

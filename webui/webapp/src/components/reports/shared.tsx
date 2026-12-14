@@ -4,7 +4,7 @@ import type { BreakdownItem, Group } from '../../types'
 import { describeError, getGrouped } from '../../api'
 import { formatPercent } from '../../format'
 import { useAsync } from '../../hooks'
-import { Money } from '../../privacy'
+import { Money, useAmounts } from '../../privacy'
 import { percentChange } from '../../reportUi'
 import { Chart } from '../Chart'
 import type { ChartGrouping } from '../Chart'
@@ -159,6 +159,53 @@ export function EvolutionCard({
   )
 }
 
+/** Downloads the visible rows as CSV; amounts travel as minor units. */
+export function downloadCsv(filename: string, rows: (string | number)[][]): void {
+  const escape = (value: string | number): string => {
+    const text = String(value)
+    return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+  }
+  const blob = new Blob([rows.map((row) => row.map(escape).join(',')).join('\n')], {
+    type: 'text/csv;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * Export affordance for a report card. While the matching privacy switch
+ * hides amounts the button is replaced by a note: an export must never
+ * carry masked figures, nor bypass the switch silently.
+ */
+export function ExportCsvButton({
+  filename,
+  rows,
+  scope = 'totals',
+}: {
+  filename: string
+  rows: (string | number)[][]
+  scope?: 'totals' | 'transactions'
+}) {
+  const hidden = useAmounts()[scope]
+  if (hidden) {
+    return <span className="card-note">{t`Show amounts to export`}</span>
+  }
+  if (rows.length < 2) return null
+  return (
+    <button
+      type="button"
+      className="btn ghost"
+      onClick={() => downloadCsv(filename, rows)}
+    >
+      {t`Export CSV`}
+    </button>
+  )
+}
+
 export function BreakdownCard({
   title,
   description,
@@ -170,20 +217,22 @@ export function BreakdownCard({
   onDrill,
   canDrill,
   drillLabel,
+  action,
 }: {
   title: string
   description?: ReactNode
   items: BreakdownItem[]
   currency: string
   fractionDigits: number
-  type: 'expense' | 'income'
+  type: 'expense' | 'income' | 'both'
   onOpen?: (item: BreakdownItem) => void
   onDrill?: (item: BreakdownItem) => void
   canDrill?: (item: BreakdownItem) => boolean
   drillLabel?: string
+  action?: ReactNode
 }) {
   return (
-    <Card title={title} description={description}>
+    <Card title={title} description={description} action={action}>
       {items.length === 0 ? (
         <p className="card-note report-note">
           {t`Nothing was recorded for this selection. Try another period or clear a filter.`}
@@ -206,7 +255,7 @@ export function BreakdownCard({
                 </div>
                 <div className="breakdown-bar">
                   <div
-                    className={`breakdown-fill ${type}`}
+                    className={`breakdown-fill ${type === 'expense' ? 'expense' : 'income'}`}
                     style={{ width: `${Math.max(item.share, 1)}%` }}
                   />
                 </div>
@@ -218,6 +267,14 @@ export function BreakdownCard({
                       other: '# transactions',
                     })}`}
                   </span>
+                  {item.previousAmountMinor !== undefined ? (
+                    <Delta
+                      current={item.amountMinor}
+                      previous={item.previousAmountMinor}
+                      compare
+                      lowerIsBetter={type === 'expense'}
+                    />
+                  ) : null}
                 </div>
               </div>
               {onOpen || onDrill ? (

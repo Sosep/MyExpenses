@@ -147,6 +147,7 @@ agrupación o la cuenta se perdían al cambiar de IP o puerto.
   "hideTotals": true,
   "hideTransactions": false,
   "reportTab": "summary",
+  "reportFlowType": "expense",
   "reportPeriod": "quarter",
   "reportCustomFrom": "2026-01-01",
   "reportCustomTo": "2026-03-31",
@@ -163,8 +164,11 @@ agrupación o la cuenta se perdían al cambiar de IP o puerto.
 - `theme`: `light` \| `dark`; `locale`: `en` \| `es`; `grouping`: `NONE` \|
   `DAY` \| `WEEK` \| `MONTH` \| `YEAR`; `transactionType`: `all` \|
   `expense` \| `income`.
-- Informes: `reportTab`: `summary` \| `expenses` \| `income` \| `accounts` \|
-  `investments` \| `budgets`; `reportPeriod`: `week` \| `month` \| `quarter` \|
+- Informes: `reportTab`: `summary` \| `flows` \| `accounts` \|
+  `investments` \| `budgets` (`expenses`/`income` se siguen aceptando como
+  valores antiguos y la SPA los abre en Flujos con su lado);
+  `reportFlowType`: `expense` \| `income` \| `both` (el último lado visto
+  en Flujos); `reportPeriod`: `week` \| `month` \| `quarter` \|
   `year` \| `lastYear` \| `custom`; `reportCompare`: `none` \| `previous`;
   `reportBalanceRange`: `m1` \| `m3` \| `m6` \| `y1` \| `y2` \| `y5` \|
   `all` \| `custom`; `reportAccountIds` es una lista de ids positivos.
@@ -924,10 +928,12 @@ que la web detecta pero no reescribe.
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/reports/grouped?accountId&grouping=DAY\|WEEK\|MONTH\|YEAR\|NONE&from&to&type=both\|income\|expense&categoryId&payeeId&tagId&methodId&q&amountMin&amountMax&status&transfer&uncategorized` | Serie temporal: ingresos, gastos, transferencias, total por grupo |
-| GET | `/reports/summary?accountId&from&to` | Totales del rango, incluidas devoluciones |
-| GET | `/reports/breakdown?accountId&from&to&by=category\|payee\|tag\|method&type=expense\|income\|both&categoryId` | Reparto con importe, número y porcentaje; `categoryId` acota la rama |
-| GET | `/reports/transactions?accountId&by&id&type&from&to&limit&offset` | Drill-down de un grupo; `accountId=all` también |
-| GET | `/reports/balance-series?accountIds&from&to&granularity=auto\|day\|week\|month` | Saldo histórico por cuenta y totales por divisa |
+| GET | `/reports/summary?accountId&from&to&categoryId&payeeId&tagId&methodId&status` | Totales del rango, incluidas devoluciones; criterios opcionales como en `/transactions` |
+| GET | `/reports/breakdown?accountId&from&to&by=category\|payee\|tag\|method&type=expense\|income\|both&categoryId&compare=previous` | Reparto con importe, número y porcentaje; `categoryId` acota la rama; `compare=previous` añade el periodo anterior por fila |
+| GET | `/reports/transactions?accountId&by&id&type&from&to&limit&offset` | Drill-down de un grupo; `accountId=all` también. Sin `by`/`id`: movimientos de una cuenta en el rango |
+| GET | `/reports/balance-series?accountIds&from&to&granularity=auto\|day\|week\|month` | Saldo histórico por cuenta y totales por divisa (con activos/deudas por punto) |
+| GET | `/reports/budget-variance?accountId&from&to` | Asignado vs gastado por categoría en los periodos completos del rango |
+| GET | `/reports/annual?accountId&to` | Últimos 12 meses con totales y medias del servidor |
 | GET | `/reports/investments` | Valor, coste, resultado y fecha de la última valoración manual |
 
 `grouping` usa el mismo enum que la app, así los números coinciden con el móvil.
@@ -976,6 +982,15 @@ signo (nunca el padre, que es el total técnico); `count` sigue contando
 operaciones completas, así que una dividida es una operación y no una por parte.
 Una devolución nunca se presenta como ingreso ordinario.
 
+`summary` acepta además los criterios de la lista (`categoryId` con rama,
+`payeeId`, `tagId`, `methodId`, `status` repetibles; OR dentro de cada
+dimensión y AND entre dimensiones, con la misma validación). Los totales
+se calculan **después** de filtrar, así que un KPI filtrado coincide con
+su desglose. La semántica por fila es la de cada agregación: las partes
+aportan su categoría en los flujos y una dividida cuenta como operación
+cuando cualquier parte cae en la rama. `VOID` sigue excluido siempre, así
+que `status=VOID` a solas devuelve ceros.
+
 `BreakdownDto`:
 
 ```json
@@ -1019,6 +1034,17 @@ Una devolución nunca se presenta como ingreso ordinario.
   y `fractionDigits` de la divisa resultante.
 - `/reports/transactions` lista las transacciones de un grupo (`by` + `id`).
   Acepta `accountId=all`; en ese caso cada fila conserva su propia divisa.
+  Sin `by` ni `id` lista los movimientos completos de **una** cuenta en el
+  rango (transferencias incluidas; `type` por defecto `both`); con
+  `accountId=all` en ese modo responde `400 invalid_filter`.
+- `compare=previous` (opcional) añade por fila `previousAmountMinor`,
+  `previousCount` y `previousShare`, más `previousTotalMinor` en el DTO.
+  El periodo anterior es el inmediatamente anterior de igual longitud,
+  calculado en el servidor; otro valor de `compare` es `400
+  invalid_compare`. Las filas son la **unión** de ambos periodos: un grupo
+  ausente en el actual aparece con importe 0 y su cifra anterior, para que
+  una categoría que desaparece se siga viendo. `totalMinor` y `share`
+  siguen siendo los del periodo actual filtrado.
 - `/reports/grouped` acepta `accountId=all`: suma las cuentas incluidas en
   totales (sin carteras ni subcuentas) y devuelve los importes convertidos a la
   divisa base.
@@ -1067,6 +1093,63 @@ movimientos repiten el último saldo.
   transferencias. La serie es de saldo, no de flujo.
 - El último punto, si `to` es hoy, coincide con `currentBalanceMinor` de la
   cuenta (reconciliación cubierta por `BalanceMathTest`).
+- Cada punto de `totals[].series` lleva además `assetsMinor` (suma de los
+  saldos positivos de esa divisa en esa fecha) y `debtsMinor` (magnitud de
+  la suma de los negativos), con el invariante
+  `assetsMinor − debtsMinor == balanceMinor` en cada punto. La
+  clasificación es por signo del saldo, no por tipo de cuenta: una cuenta
+  de pasivo con saldo positivo cuenta como activo.
+
+#### GET /reports/budget-variance
+
+Asignado frente a gastado por categoría para los presupuestos cuyos
+periodos completos caen dentro de `[from,to]` (`accountId` omitido o
+`all` = todas las cuentas de informe; cuenta desconocida `404`).
+
+```json
+{
+  "budgetId": 1, "title": "Groceries", "accountId": 1,
+  "currency": "EUR", "fractionDigits": 2, "grouping": "MONTH",
+  "periodStart": "2026-11-01", "periodEnd": "2026-11-30",
+  "allocatedMinor": 40000, "spentMinor": 31200, "remainingMinor": 8800,
+  "unaccountedMinor": 200,
+  "categories": [
+    { "categoryId": 2, "label": "Food > Groceries", "level": 2, "parentId": 1,
+      "allocatedMinor": 40000, "spentMinor": 31000, "varianceMinor": 9000, "share": 99.36 }
+  ]
+}
+```
+
+- Los periodos se sondean con el cargador de progreso de la app (el
+  inicio de mes y las semanas son los de la app, no del servidor). Un
+  presupuesto mensual se evalúa por meses completos: un rango de un
+  trimestre suma sus 3 meses. **Nunca se prorratea** un periodo parcial;
+  si el rango no contiene ningún periodo completo, el presupuesto no
+  aparece en la respuesta.
+- `spentMinor` usa la regla del presupuesto (`TOTAL_IF_ALL_PARTS_MATCH`):
+  una dividida cuyo filtro cubren todas sus partes cuenta una vez con su
+  total; el reparto por categoría atribuye por partes y un padre lleva
+  su gasto más el de sus hijas incluidas, como en
+  `/budgets/{id}/breakdown`. `unaccountedMinor` reconcilia el total con
+  las filas (sin categoría y ajuste de splits), en cualquier signo.
+- `varianceMinor = allocatedMinor − spentMinor` (negativo = exceso).
+  `share` es el gasto de la fila sobre el total del presupuesto.
+- `allocatedMinor`/`remainingMinor` son `null` (omitidos) solo en
+  respuestas de clientes antiguos; en V1 todo presupuesto devuelto trae
+  asignación porque sin periodo completo no se devuelve.
+
+#### GET /reports/annual
+
+Últimos 12 meses hasta `to` (por defecto hoy), con el mes de `to`
+incluido aunque vaya incompleto. Cada mes trae `incomeMinor`,
+`expensesMinor` (con signo), `netMinor`, `count` y, cuando hay
+presupuestos mensuales en la divisa de la respuesta para las cuentas
+seleccionadas, `budgetAllocatedMinor` (suma de asignaciones de ese mes;
+omitido si no hay ninguno). `totals` suma el intervalo en el servidor e
+incluye las medias mensuales (`income/12`, etc., división entera) y la
+suma de asignados. Meses sin movimientos aparecen con ceros. Con
+`accountId=all` los importes van en la divisa base y solo suman
+asignaciones de presupuestos en esa divisa.
 
 #### GET /reports/investments
 
@@ -1161,6 +1244,8 @@ Modelo de lectura:
 | reports/summary | `TRANSACTIONS_EXTENDED` | devoluciones por categoría de gasto (`returnsMinor`) |
 | reports/balance-series | `EXTENDED_URI` (movimientos padre) + `opening_balance` | `queryBalanceSeries` + plegado puro en `BalanceMath.kt` |
 | reports/investments | `queryAccounts`, `loadTrades`, precios manuales | coste medio ponderado en `queryInvestments` |
+| reports/budget-variance | `loadBudgetProgress` por periodo completo + `queryBudgetAllocations` con el criterio del presupuesto | agregación por categoría con rollup de padres en `AndroidWebApiDataSource` |
+| reports/annual | `queryReportSummary` por mes + asignaciones mensuales (`loadBudgetProgress`) | totales y medias en servidor |
 | files | `AppDirHelper` | mapeador + validación de nombre |
 
 Todo es aditivo: no hace falta tocar el esquema de base de datos.

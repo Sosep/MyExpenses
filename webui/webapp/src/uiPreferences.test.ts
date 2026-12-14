@@ -30,6 +30,7 @@ function server(partial: Partial<UiPreferences>): UiPreferences {
     reportType: null,
     reportAllAccounts: null,
     reportTab: null,
+    reportFlowType: null,
     reportPeriod: null,
     reportCustomFrom: null,
     reportCustomTo: null,

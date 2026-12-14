@@ -11,13 +11,13 @@ Read this before changing code. Detailed sources:
 
 - `/api/v1`: read endpoints plus create/update/delete for simple transactions,
   transfers and splits.
-- API routes covered on the JVM by 121 tests — 89 `ApiRoutesTest`, 12
+- API routes covered on the JVM by 128 tests — 95 `ApiRoutesTest`, 13
   `BalanceMathTest`, 4 `BreakdownSelectionTest`, 7 `CategoryBranchTest`, 5
   `LoginThrottleTest` and 4 `SessionStoreTest` — with a fake
   `WebApiDataSource` and Ktor `testApplication`. The pure balance folding and
   reconciliation live in `BalanceMathTest`; the refund/income SQL rule is
   covered by `BreakdownSelectionTest`.
-- SPA: dashboard, transactions, detail, the **Informes** section (six tabs),
+- SPA: dashboard, transactions, detail, the **Informes** section (five tabs),
   files, budgets, and the simple, transfer and split editors. The split editor uses signed amounts, a parts list
   and a part panel. It is installable as a PWA; on narrow screens the side rail
   becomes a fixed bottom navigation with icon and label.
@@ -219,10 +219,23 @@ Read this before changing code. Detailed sources:
 - Reports UI: `ReportsSection` + `components/reports/*`, `LineChart` (own SVG,
   no chart dependency, hover/touch tooltip, toggleable legend, textual table,
   `prefers-reduced-motion`) and the extended `Chart` bars (day/week/month/year
-  labels and a ghost previous-period bar). Filters are per view (Gastos and
-  Ingresos keep their own categories; Flows has an explicit account filter);
-  the period and comparison are shared by Resumen/Gastos/Ingresos and are not
-  rendered on Cuentas/Inversiones/Presupuestos. `?tab=cuentas&accountId=X` opens
+  labels and a ghost previous-period bar). Five tabs: Resumen, **Flujos**
+  (fused Spending/Income with a remembered side and one global grouping by
+  category/payee/method/tag, delta per row and a biggest-changes block),
+  **Patrimonio** (assets-vs-debts mode replacing the old Total line, account
+  drill-down to its movements, portfolios kept as a separate card),
+  Inversiones (cash vs assets share and per-product weight) and Presupuestos
+  (assigned-vs-spent by category from `/reports/budget-variance` plus a
+  selectable 12-month history). The shared account is the web's one remembered
+  account (topbar/Transactions), so Resumen, Flujos and the annual section
+  follow it; only the Patrimonio chart keeps its own multi-selection. The
+  period and comparison are shared by Resumen/Flujos and are not rendered on
+  Patrimonio/Inversiones/Presupuestos. Legacy `?tab=expenses|income` links open
+  Flujos on that side. The last-12-months annual section (`AnnualSection`,
+  fixed trailing range, server totals and averages, one row per month linking
+  into Flujos) lives inside Resumen. Every visible breakdown, the accounts
+  table and the annual table export to CSV in the client, hidden while the
+  matching privacy switch masks amounts. `?tab=cuentas&accountId=X` opens
   the chart in per-account mode with X selected. Custom `from`/`to` and
   `balanceFrom`/`balanceTo` are read from the URL; an empty date while editing
   keeps the last complete range instead of sending blank dates. A parent row
@@ -395,10 +408,14 @@ Update the docs while the change is fresh; do not defer them to a later commit.
   without BUY trades and a big history for performance. The
   tab/period/compare/balance preferences must travel between origins and survive
   the server ignoring the retired `reportMonth`/`reportRange` keys.
-- Informes filters still queued: Gastos/Ingresos have an account and category
-  filter; payee/payer, method and reconciliation status need new
-  `/reports/summary` and `/reports/breakdown` criteria (the KPI is not yet
-  narrowed by the category/account selection either). The price history labels
+- Informes: `/reports/summary` now accepts the list criteria (category branch,
+  payee, method, tag, status) so KPIs narrow with the filter, but the UI only
+  exposes the category filter (in category grouping); payee/method/status
+  filter controls in Flujos are still queued. The new SQL paths
+  (`budget-variance` period probing, `annual` monthly budgets, summary
+  criteria clauses, assets/debts folding) are covered on the JVM and by the
+  mock, but still need device QA against the real provider (week/day budget
+  period probing above all). The price history labels
   a price with the portfolio currency and its fraction-digits when the base
   matches; a price stored in another base currency falls back to two decimals
   until the API exposes that currency's digits.

@@ -33,6 +33,7 @@ export interface UiPreferences {
   reportType: string | null
   reportAllAccounts: boolean | null
   reportTab: string | null
+  reportFlowType: string | null
   reportPeriod: string | null
   reportCustomFrom: string | null
   reportCustomTo: string | null
@@ -331,6 +332,10 @@ export interface ReportSummary {
 export interface BalancePoint {
   date: string
   balanceMinor: number
+  /** Totals only: positive balances summed, present on currency totals. */
+  assetsMinor?: number | null
+  /** Totals only: magnitude of the negative balances summed. */
+  debtsMinor?: number | null
 }
 
 export interface BalanceAccountSeries {
@@ -421,6 +426,10 @@ export interface BreakdownItem {
   amountMinor: number
   count: number
   share: number
+  /** Previous period, only when the breakdown was asked with compare. */
+  previousAmountMinor?: number
+  previousCount?: number
+  previousShare?: number
 }
 
 export interface Breakdown {
@@ -433,6 +442,64 @@ export interface Breakdown {
   fractionDigits: number
   totalMinor: number
   items: BreakdownItem[]
+  previousTotalMinor?: number
+}
+
+export interface BudgetVarianceCategory {
+  categoryId: number
+  label: string | null
+  level: number
+  parentId: number | null
+  allocatedMinor: number
+  spentMinor: number
+  varianceMinor: number
+  share: number
+}
+
+export interface BudgetVariance {
+  budgetId: number
+  title: string
+  accountId: number
+  currency: string
+  fractionDigits: number
+  grouping: string
+  periodStart: string
+  periodEnd: string
+  allocatedMinor?: number | null
+  spentMinor: number
+  remainingMinor?: number | null
+  unaccountedMinor: number
+  categories: BudgetVarianceCategory[]
+}
+
+export interface AnnualMonth {
+  month: string
+  incomeMinor: number
+  expensesMinor: number
+  netMinor: number
+  count: number
+  budgetAllocatedMinor?: number
+}
+
+export interface AnnualTotals {
+  incomeMinor: number
+  expensesMinor: number
+  netMinor: number
+  count: number
+  avgMonthlyIncomeMinor: number
+  avgMonthlyExpensesMinor: number
+  avgMonthlyNetMinor: number
+  budgetAllocatedMinor?: number
+}
+
+export interface Annual {
+  accountId: number
+  from: string
+  to: string
+  currency: string
+  fractionDigits: number
+  months: AnnualMonth[]
+  totals: AnnualTotals
 }
 
 export interface BudgetAllocation {

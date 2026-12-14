@@ -397,16 +397,67 @@ internal fun Repository.queryBudgetAllocations(
         ?: emptyList()
 }
 
-internal fun Repository.queryReportTransactions(
+/** Every whole movement of one account in the range, transfers included. */
+private fun Repository.queryAccountRangeTransactions(
     accountId: Long?,
-    by: String,
-    groupId: Long,
     type: String,
     from: LocalDate,
     to: LocalDate,
     limit: Int,
     offset: Int
 ): Pair<List<Transaction>, Long> {
+    val clauses = mutableListOf<String>()
+    val args = mutableListOf<String>()
+    accountId?.let {
+        clauses.add("$VIEW_EXTENDED.$KEY_ACCOUNTID = ?")
+        args.add(it.toString())
+    }
+    clauses.add("$VIEW_EXTENDED.$KEY_CR_STATUS != ?")
+    args.add(CrStatus.VOID.name)
+    clauses.add("$KEY_PARENTID IS NULL")
+    appendDateRange(clauses, args, from, to, VIEW_EXTENDED)
+    when (type) {
+        "income" -> clauses.add("$KEY_AMOUNT > 0")
+        "expense" -> clauses.add("$KEY_AMOUNT < 0")
+    }
+    val selection = clauses.joinToString(" AND ")
+    val selectionArgs = args.toTypedArray()
+    val total = contentResolver.query(
+        TransactionProvider.EXTENDED_URI,
+        arrayOf("count(*)"),
+        selection,
+        selectionArgs,
+        null
+    )?.use { if (it.moveToFirst()) it.getLong(0) else 0L } ?: 0L
+    val items = contentResolver.query(
+        TransactionProvider.EXTENDED_URI.buildUpon()
+            .appendQueryParameter(ContentResolver.QUERY_ARG_LIMIT, limit.toString())
+            .appendQueryParameter(ContentResolver.QUERY_ARG_OFFSET, offset.toString())
+            .build(),
+        Transaction.projection,
+        selection,
+        selectionArgs,
+        null
+    )?.useAndMapToList { Transaction.fromCursor(it) } ?: emptyList()
+    return items to total
+}
+
+internal fun Repository.queryReportTransactions(
+    accountId: Long?,
+    by: String?,
+    groupId: Long?,
+    type: String,
+    from: LocalDate,
+    to: LocalDate,
+    limit: Int,
+    offset: Int
+): Pair<List<Transaction>, Long> {
+    // No group: every whole movement of one account in the range, transfers
+    // included (an account statement, not a flow report).
+    if (by == null) {
+        return queryAccountRangeTransactions(accountId, type, from, to, limit, offset)
+    }
+    val gid = requireNotNull(groupId) { "groupId is required with by" }
     val wholeTransactions = by != "category"
     val (baseSelection, baseArgs) = reportSelection(
         accountId,
@@ -421,19 +472,19 @@ internal fun Repository.queryReportTransactions(
     when (by) {
         "category" -> {
             selection = "$baseSelection AND $KEY_CATID = ?"
-            args = (baseArgs ?: emptyArray()) + groupId.toString()
+            args = (baseArgs ?: emptyArray()) + gid.toString()
         }
 
         "payee" -> {
             // coalesce() drops the column affinity, so "0" would be compared as text
             // and the "no payee" group would come back empty.
             selection = "$baseSelection AND coalesce($KEY_PAYEEID, 0) = CAST(? AS INTEGER)"
-            args = (baseArgs ?: emptyArray()) + groupId.toString()
+            args = (baseArgs ?: emptyArray()) + gid.toString()
         }
 
         "method" -> {
             selection = "$baseSelection AND coalesce($KEY_METHODID, 0) = CAST(? AS INTEGER)"
-            args = (baseArgs ?: emptyArray()) + groupId.toString()
+            args = (baseArgs ?: emptyArray()) + gid.toString()
         }
 
         else -> {
@@ -441,7 +492,7 @@ internal fun Repository.queryReportTransactions(
                 "SELECT 1 FROM $TABLE_TRANSACTIONS_TAGS tag_link " +
                 "WHERE tag_link.$KEY_TRANSACTIONID = $VIEW_EXTENDED.$KEY_ROWID " +
                 "AND tag_link.$KEY_TAGID = ?)"
-            args = (baseArgs ?: emptyArray()) + groupId.toString()
+            args = (baseArgs ?: emptyArray()) + gid.toString()
         }
     }
     val total = contentResolver.query(
@@ -469,7 +520,8 @@ internal fun Repository.queryReportSummary(
     from: LocalDate,
     to: LocalDate,
     unit: CurrencyUnit,
-    allAccounts: Boolean
+    allAccounts: Boolean,
+    filters: TransactionQueryFilters = TransactionQueryFilters()
 ): ReportSummaryDto {
     val amountColumn = if (allAccounts) KEY_DISPLAY_AMOUNT else KEY_AMOUNT
     // display_amount is only defined inside the cte the provider builds for list
@@ -486,7 +538,16 @@ internal fun Repository.queryReportSummary(
     // whole transactions, so a split is one operation and not one per part.
     val (flowSelection, flowArgs) =
         reportSelection(accountId, from, to, "both", wholeTransactions = false, alias = alias)
-    val selection = "$flowSelection AND ${partsOnlyClause(alias)}"
+    val (flowCriteria, flowCriteriaArgs) =
+        summaryCriteriaClause(filters, alias, wholeTransactions = false)
+    val selection = listOfNotNull(
+        flowSelection,
+        partsOnlyClause(alias),
+        flowCriteria.takeIf { it.isNotEmpty() }
+    ).joinToString(" AND ")
+    val combinedFlowArgs: Array<String>? =
+        ((flowArgs?.toList() ?: emptyList()) + flowCriteriaArgs)
+            .takeIf { it.isNotEmpty() }?.toTypedArray()
     val projection = arrayOf(
         "sum(CASE WHEN $KEY_AMOUNT > 0 THEN $amountColumn ELSE 0 END) AS income",
         "sum(CASE WHEN $KEY_AMOUNT < 0 THEN $amountColumn ELSE 0 END) AS expenses"
@@ -495,46 +556,42 @@ internal fun Repository.queryReportSummary(
         uri,
         projection,
         selection,
-        flowArgs,
+        combinedFlowArgs,
         null
     )?.use { cursor ->
         if (!cursor.moveToFirst()) 0L to 0L else cursor.getLong(0) to cursor.getLong(1)
     } ?: (0L to 0L)
     val (countSelection, countArgs) =
         reportSelection(accountId, from, to, "both", wholeTransactions = true, alias = alias)
+    val (countCriteria, countCriteriaArgs) =
+        summaryCriteriaClause(filters, alias, wholeTransactions = true)
+    val combinedCountSelection = listOfNotNull(
+        countSelection,
+        countCriteria.takeIf { it.isNotEmpty() }
+    ).joinToString(" AND ")
+    val combinedCountArgs: Array<String>? =
+        ((countArgs?.toList() ?: emptyList()) + countCriteriaArgs)
+            .takeIf { it.isNotEmpty() }?.toTypedArray()
     val count = contentResolver.query(
         uri,
         arrayOf("count(*)"),
-        countSelection,
-        countArgs,
+        combinedCountSelection,
+        combinedCountArgs,
         null
     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L } ?: 0L
     // A positive amount booked on an expense category is a refund: it nets the
     // expense KPI, never the income one. Split parts count through their own
     // category, so the parent with the technical split category is skipped.
-    val expenseCategories = expenseCategoryIds(queryCategories())
-    val returns = if (expenseCategories.isEmpty()) {
-        0L
-    } else {
-        val (returnsSelection, returnsArgs) = reportSelection(
-            accountId,
-            from,
-            to,
-            "both",
-            wholeTransactions = false,
-            alias = alias
-        )
-        val placeholders = expenseCategories.sorted().joinToString(",")
-        val selection = "$returnsSelection AND $KEY_AMOUNT > 0 " +
-            "AND $KEY_CATID IN ($placeholders) AND ${partsOnlyClause(alias)}"
-        contentResolver.query(
-            uri,
-            arrayOf("sum($amountColumn)"),
-            selection,
-            returnsArgs,
-            null
-        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L } ?: 0L
-    }
+    val returns = querySummaryReturns(
+        accountId,
+        from,
+        to,
+        uri,
+        alias,
+        amountColumn,
+        flowCriteria,
+        flowCriteriaArgs
+    )
     return ReportSummaryDto(
         accountId = accountId ?: 0,
         from = from.toString(),
@@ -547,6 +604,113 @@ internal fun Repository.queryReportSummary(
         count = count,
         returnsMinor = returns
     )
+}
+
+private fun Repository.querySummaryReturns(
+    accountId: Long?,
+    from: LocalDate,
+    to: LocalDate,
+    uri: Uri,
+    alias: String,
+    amountColumn: String,
+    flowCriteria: String,
+    flowCriteriaArgs: List<String>
+): Long {
+    val expenseCategories = expenseCategoryIds(queryCategories())
+    if (expenseCategories.isEmpty()) return 0L
+    val (returnsSelection, returnsArgs) = reportSelection(
+        accountId,
+        from,
+        to,
+        "both",
+        wholeTransactions = false,
+        alias = alias
+    )
+    val placeholders = expenseCategories.sorted().joinToString(",")
+    val returnsSelectionText = "$returnsSelection AND $KEY_AMOUNT > 0 " +
+        "AND $KEY_CATID IN ($placeholders) AND ${partsOnlyClause(alias)}"
+    val combinedReturnsSelection = listOfNotNull(
+        returnsSelectionText,
+        flowCriteria.takeIf { it.isNotEmpty() }
+    ).joinToString(" AND ")
+    val combinedReturnsArgs: Array<String>? =
+        ((returnsArgs?.toList() ?: emptyList()) + flowCriteriaArgs)
+            .takeIf { it.isNotEmpty() }?.toTypedArray()
+    return contentResolver.query(
+        uri,
+        arrayOf("sum($amountColumn)"),
+        combinedReturnsSelection,
+        combinedReturnsArgs,
+        null
+    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L } ?: 0L
+}
+
+/**
+ * Criteria clauses for the summary totals, with the transaction list's
+ * semantics (family OR inside a dimension, AND across) applied to the row
+ * shape each query aggregates: parts carry their own category, a whole
+ * split counts when any part is in the branch. VOID stays excluded by
+ * [reportSelection], so a status filter of only VOID yields zero rows.
+ */
+private fun summaryCriteriaClause(
+    filters: TransactionQueryFilters,
+    alias: String,
+    wholeTransactions: Boolean
+): Pair<String, List<String>> {
+    val parts = listOfNotNull(
+        summaryCategoryClause(filters.categoryIds, alias, wholeTransactions),
+        summaryIdListClause(KEY_PAYEEID, filters.payeeIds),
+        summaryIdListClause(KEY_METHODID, filters.methodIds),
+        summaryTagClause(filters.tagIds, alias),
+        summaryStatusClause(filters.statuses)
+    )
+    return parts.joinToString(" AND ") { it.first } to parts.flatMap { it.second }
+}
+
+private fun summaryCategoryClause(
+    categoryIds: List<Long>,
+    alias: String,
+    wholeTransactions: Boolean
+): Pair<String, List<String>>? {
+    if (categoryIds.isEmpty()) return null
+    val ph = categoryIds.joinToString(",") { "?" }
+    val clause = if (wholeTransactions) {
+        "($KEY_CATID IN ($ph) OR ($KEY_CATID = $SPLIT_CATID AND EXISTS (" +
+            "SELECT 1 FROM $TABLE_TRANSACTIONS child " +
+            "WHERE child.$KEY_PARENTID = $alias.$KEY_ROWID " +
+            "AND child.$KEY_CATID IN ($ph))))"
+    } else {
+        "$KEY_CATID IN ($ph)"
+    }
+    val copies = if (wholeTransactions) 2 else 1
+    return clause to List(copies) { categoryIds }.flatten().map { it.toString() }
+}
+
+private fun summaryIdListClause(
+    column: String,
+    ids: List<Long>
+): Pair<String, List<String>>? {
+    if (ids.isEmpty()) return null
+    val ph = ids.joinToString(",") { "?" }
+    return "$column IN ($ph)" to ids.map { it.toString() }
+}
+
+private fun summaryTagClause(
+    tagIds: List<Long>,
+    alias: String
+): Pair<String, List<String>>? {
+    if (tagIds.isEmpty()) return null
+    val ph = tagIds.joinToString(",") { "?" }
+    val clause = "EXISTS (SELECT 1 FROM $TABLE_TRANSACTIONS_TAGS tag_link " +
+        "WHERE tag_link.$KEY_TRANSACTIONID = $alias.$KEY_ROWID " +
+        "AND tag_link.$KEY_TAGID IN ($ph))"
+    return clause to tagIds.map { it.toString() }
+}
+
+private fun summaryStatusClause(statuses: List<String>): Pair<String, List<String>>? {
+    if (statuses.isEmpty()) return null
+    val ph = statuses.joinToString(",") { "?" }
+    return "$KEY_CR_STATUS IN ($ph)" to statuses
 }
 
 /** The app's category mask: 1 expense, 2 income, 3 neutral; a child inherits. */
@@ -679,7 +843,7 @@ internal fun Repository.queryBalanceSeries(
                 startBalanceMinor = ofCurrency.sumOf { it.startBalanceMinor },
                 periodIncomeMinor = ofCurrency.sumOf { it.periodIncomeMinor },
                 periodExpensesMinor = ofCurrency.sumOf { it.periodExpensesMinor },
-                series = totalBalanceSeries(ofCurrency.map { it.series })
+                series = totalBalanceSeriesWithAssetsDebts(ofCurrency.map { it.series })
             )
         }
 
@@ -942,6 +1106,53 @@ internal fun Repository.queryBreakdown(
         totalMinor = total,
         items = withShare
     )
+}
+
+/**
+ * Merges a breakdown with the previous period's: union of group ids, the
+ * current period's amounts and shares kept, previous figures added per row.
+ * Groups only present before get a zero current amount, so a vanished
+ * category still shows its fall. Pure, so the merge is JVM-testable.
+ */
+internal fun mergeBreakdownWithPrevious(
+    current: BreakdownDto,
+    previous: BreakdownDto
+): BreakdownDto {
+    val previousById = previous.items.associateBy { it.id }
+    val currentIds = current.items.map { it.id }.toSet()
+    val merged = current.items.map { item ->
+        val prev = previousById[item.id]
+        item.copy(
+            previousAmountMinor = prev?.amountMinor ?: 0L,
+            previousCount = prev?.count ?: 0L,
+            previousShare = if (previous.totalMinor > 0) {
+                (prev?.amountMinor ?: 0L) * 100.0 / previous.totalMinor
+            } else {
+                0.0
+            }
+        )
+    } + previous.items.filter { it.id !in currentIds }.map { item ->
+        BreakdownItemDto(
+            id = item.id,
+            label = item.label,
+            amountMinor = 0,
+            count = 0,
+            share = 0.0,
+            previousAmountMinor = item.amountMinor,
+            previousCount = item.count,
+            previousShare = if (previous.totalMinor > 0) {
+                item.amountMinor * 100.0 / previous.totalMinor
+            } else {
+                0.0
+            }
+        )
+    }
+    val sorted = merged.sortedWith(
+        compareByDescending<BreakdownItemDto> { it.amountMinor }
+            .thenByDescending { it.previousAmountMinor ?: 0L }
+            .thenBy { it.label }
+    )
+    return current.copy(previousTotalMinor = previous.totalMinor, items = sorted)
 }
 
 private fun Repository.queryGroupedBreakdown(

@@ -96,7 +96,8 @@ describe('custom dates', () => {
           '&reportAccount=1,2&reportCategory=5',
       ),
     ).toMatchObject({
-      tab: 'expenses',
+      tab: 'flows',
+      flowType: 'expense',
       period: 'custom',
       compare: 'previous',
       custom: { from: '2026-01-01', to: '2026-01-31' },

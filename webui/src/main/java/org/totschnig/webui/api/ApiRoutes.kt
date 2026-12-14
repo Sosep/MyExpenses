@@ -509,7 +509,25 @@ class ApiRoutes(
                 val from = call.dateParam("from") ?: now.withDayOfMonth(1).minusMonths(11)
                 val to = call.dateParam("to") ?: now
                 validateRange(from, to)
-                call.respond(dataSource.summary(accountId, from, to))
+                call.respond(dataSource.summary(accountId, from, to, call.transactionFilters()))
+            }
+            get("/reports/budget-variance") {
+                val rawAccount = call.parameters["accountId"]
+                val accountId = if (rawAccount == null || rawAccount == "all") {
+                    null
+                } else {
+                    call.reportAccountId().takeIf { it != 0L }
+                }
+                val now = LocalDate.now()
+                val from = call.dateParam("from") ?: now.withDayOfMonth(1).minusMonths(11)
+                val to = call.dateParam("to") ?: now
+                validateRange(from, to)
+                call.respond(dataSource.budgetVariance(accountId, from, to))
+            }
+            get("/reports/annual") {
+                val accountId = call.reportAccountId()
+                val to = call.dateParam("to") ?: LocalDate.now()
+                call.respond(dataSource.annual(accountId, to))
             }
             get("/reports/balance-series") {
                 val ids = call.idsParam("accountIds")
@@ -551,16 +569,36 @@ class ApiRoutes(
             }
             get("/reports/transactions") {
                 val accountId = call.reportAccountId()
-                val by = (call.parameters["by"] ?: "category").lowercase(Locale.ROOT)
-                if (by !in setOf("category", "payee", "tag", "method")) {
-                    throw ApiException(
-                        HttpStatusCode.BadRequest,
-                        "invalid_by",
-                        "by must be category, payee, tag or method"
-                    )
+                val rawBy = call.parameters["by"]
+                val rawId = call.parameters["id"]
+                // No group: the movements of one account in the range (used by
+                // the Patrimonio drill-down). It needs a concrete account.
+                val by: String?
+                val groupId: Long?
+                val defaultType = if (rawBy == null && rawId == null) "both" else "expense"
+                if (rawBy == null && rawId == null) {
+                    if (accountId == 0L) {
+                        throw ApiException(
+                            HttpStatusCode.BadRequest,
+                            "invalid_filter",
+                            "accountId must be a specific account without by/id"
+                        )
+                    }
+                    by = null
+                    groupId = null
+                } else {
+                    val parsedBy = (rawBy ?: "category").lowercase(Locale.ROOT)
+                    if (parsedBy !in setOf("category", "payee", "tag", "method")) {
+                        throw ApiException(
+                            HttpStatusCode.BadRequest,
+                            "invalid_by",
+                            "by must be category, payee, tag or method"
+                        )
+                    }
+                    by = parsedBy
+                    groupId = call.requireLong("id")
                 }
-                val groupId = call.requireLong("id")
-                val type = (call.parameters["type"] ?: "expense").lowercase(Locale.ROOT)
+                val type = (call.parameters["type"] ?: defaultType).lowercase(Locale.ROOT)
                 if (type !in setOf("income", "expense", "both")) {
                     throw ApiException(
                         HttpStatusCode.BadRequest,
@@ -618,8 +656,24 @@ class ApiRoutes(
                         dataSource.categories().associate { it.id to it.parentId }
                     )
                 }
+                val compare = (call.parameters["compare"] ?: "").lowercase(Locale.ROOT)
+                if (compare.isNotEmpty() && compare != "previous") {
+                    throw ApiException(
+                        HttpStatusCode.BadRequest,
+                        "invalid_compare",
+                        "compare must be previous"
+                    )
+                }
                 call.respond(
-                    dataSource.breakdown(accountId, by, type, from, to, categories)
+                    dataSource.breakdown(
+                        accountId,
+                        by,
+                        type,
+                        from,
+                        to,
+                        categories,
+                        comparePrevious = compare == "previous"
+                    )
                 )
             }
             get("/reports/grouped") {

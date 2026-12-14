@@ -1904,6 +1904,10 @@ button:disabled {
   @apply h-full rounded-[inherit] bg-positive;
 }
 
+.budget-report-fill.assigned {
+  @apply bg-[var(--accent)];
+}
+
 .budget-report-fill.warn {
   @apply bg-[var(--warning)];
 }

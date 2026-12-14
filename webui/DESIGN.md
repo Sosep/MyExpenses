@@ -585,11 +585,11 @@ Reports                                              Refresh
 This month
 [Week | Month | Quarter | Year | Last year | Custom]  Compare with: Previous
 
-[Summary] [Spending] [Income] [Accounts] [Investments] [Budgets]
+[Summary] [Flows] [Net worth] [Investments] [Budgets]
 
 ┌ Income €2,950 ┐ ┌ Spent €1,133 ┐ ┌ Balance +€1,817 ┐ ┌ Savings 61.6% ┐
 
-┌ How my balances evolve ────────────────── [Total | By account] ┐
+┌ How my balances evolve ─────────── [Assets and debts | By account] ┐
 │ Range: 1 year   Grouping: Automatic   Accounts: 3              │
 │                                                        €4,210  │
 │      ╱╲      ╱╲                                                │
@@ -601,41 +601,70 @@ This month
 - La sección **Informes** ES la vista `reports`; no añade un elemento al rail.
   El rail sigue con Overview, Transactions, Reports, Budgets, Files y Data.
 - Pestañas secundarias desplazables, subrayado `--accent` en la activa. En móvil
-  ocupan una sola fila con scroll horizontal; nunca una rejilla de seis botones.
+  ocupan una sola fila con scroll horizontal; nunca una rejilla de botones.
 - Filtros globales: periodo y comparación, en una fila que se pliega, solo en
-  Resumen, Gastos e Ingresos; Cuentas, Inversiones y Presupuestos usan su propio
-  rango o filtros y no los heredan. Cada vista añade solo sus filtros (cuentas en
-  el gráfico, cuenta y categoría en Gastos/Ingresos, cartera en Inversiones,
-  frecuencia y cuenta en Presupuestos). Cada chip se quita por separado y hay
-  `Reset filters`. En móvil, los campos de filtro conservan un ancho legible
-  (≥140 px) y el botón de gestión pasa a una fila completa.
+  Resumen y Flujos; Patrimonio, Inversiones y Presupuestos usan su propio
+  rango o filtros y no los heredan. La cuenta de Resumen, Flujos y el informe
+  anual es la **cuenta única recordada de la web** (la del topbar y
+  Transacciones): una sola para todas las pantallas, sin memoria por sección;
+  la selección múltiple del gráfico de Patrimonio es la excepción (compara
+  series). Cada vista añade solo sus filtros (agrupación y categoría en
+  Flujos, cuentas en el gráfico, cartera en Inversiones, frecuencia y cuenta
+  en Presupuestos). Cada chip se quita por separado y hay `Reset filters`.
+  Todo filtro visible estrecha también los KPIs de su pantalla. En móvil, los
+  campos de filtro conservan un ancho legible (≥140 px) y el botón de gestión
+  pasa a una fila completa.
 - KPIs: Ingresos, Gastado (neto de devoluciones), Balance del periodo y Tasa de
   ahorro. La variación usa flecha y texto (`Up 8.2% vs the previous period`),
   nunca solo color. La tasa es `—` cuando no hay ingresos.
-- **Gráfico de saldo**: usa `LineChart` (SVG propio, sin dependencia). Modos Total
-  y Por cuenta, selector múltiple de cuentas, rangos 1m/3m/6m/1a/2a/5a/todo/
-  personalizado, granularidad automática o forzada. Un máximo de 6 series
+- **Gráfico de saldo**: usa `LineChart` (SVG propio, sin dependencia). Modos
+  Activos y deudas (sustituye al antiguo Total: tres líneas —activos, deudas
+  en negativo y neto— sobre la divisa elegida) y Por cuenta, selector múltiple
+  de cuentas, rangos 1m/3m/6m/1a/2a/5a/todo/personalizado, granularidad
+  automática o forzada. Un máximo de 6 series
   visibles; el resto se añade desde el selector. Tooltip con fecha y saldo,
   equivalente táctil, leyenda que conmuta series y tabla textual en `details`.
   Resumen inferior: saldo inicial, final y **Cambio de saldo** (nunca
   «Ganancia»), con porcentaje solo si el saldo inicial lo permite.
 - Días sin movimientos repiten el saldo; una transferencia interna suma cero en
-  Total y ± en cada cuenta. Las divisas no se convierten: una línea por divisa y
-  aviso «Historical conversion between currencies is not available».
+  el neto de Activos y deudas y ± en cada cuenta. Las divisas no se convierten:
+  una línea por divisa y aviso «Historical conversion between currencies is
+  not available».
 - Evolución de ingresos y gastos: barras agrupadas por día/semana/mes/año
   (`Chart`), sin transferencias; la comparación pinta una barra fantasma
   (`opacity .30`) y una entrada de leyenda «Previous period».
-- Categorías: fila con importe, barra, porcentaje y número de operaciones. El
-  porcentaje viene del servidor sobre el conjunto filtrado. `View subcategories`
-  filtra a la rama de esa categoría (sin duplicar filtros) y se oculta en las
-  hojas; `View operations` abre `ReportPanel`.
+- **Flujos** fusiona Gasto, Ingreso y Ambos en un selector de lado que se
+  recuerda entre visitas y abre en el lado desde el que se llegó (los enlaces
+  antiguos `?tab=expenses|income` conservan su lado). La agrupación
+  (categoría, comercio, método o etiqueta) es **una sola elección global**
+  para los tres lados. Categorías y demás agrupaciones: fila con importe,
+  barra, porcentaje y número de operaciones; el porcentaje viene del servidor
+  sobre el conjunto filtrado y, con comparación activa, cada fila lleva su
+  delta frente al periodo anterior (flecha + texto, nunca solo color) más un
+  bloque «Mayores cambios». `View subcategories` (solo agrupando por
+  categoría) filtra a la rama de esa categoría (sin duplicar filtros) y se
+  oculta en las hojas; `View operations` abre `ReportPanel`.
 - Resumen de cuentas («Money available»), inversiones («Money invested», valor
-  con el último precio manual y fecha) y presupuestos (dentro/cerca/superados).
+  con el último precio manual y fecha) y presupuestos (dentro/cerca/superados;
+  la lista de avisos solo aparece si hay alguno cerca o superado). Debajo, el
+  **informe anual**: últimos 12 meses fijos con ingreso, gasto, neto, tasa de
+  ahorro, presupuestos mensuales asignados y operaciones por mes, totales y
+  media del servidor; cada mes abre Flujos en «Ambos» con su rango.
 - Inversiones: valor = cantidad × último precio, coste medio ponderado y
-  resultado solo con `costKnown`. El histórico de precios vive en un `details`
-  por producto y dice siempre que es manual, nunca una cotización.
+  resultado solo con `costKnown`. Reparto por cartera: efectivo como % del
+  total y peso de cada producto como % de los activos, bien rotulados, más
+  enlace a la ficha de la cartera. El histórico de precios vive en un
+  `details` por producto y dice siempre que es manual, nunca una cotización.
 - Presupuestos: solo agrega divisas y periodos iguales; una entrada por divisa.
   Superado = icono `!` + «Over the limit», cerca = `≈` + «Close to the limit».
+  La variación por categoría compara asignado y gastado **solo en periodos
+  completos** (nunca se parte un mes a medias; sin periodo completo se dice);
+  la fila sin atribuir reconcilia el total. El histórico de 12 meses se ve
+  con selector de un presupuesto.
+- Export CSV por tarjeta visible (desglose, cuentas, anual), generado en
+  cliente con los importes en unidades menores. Con el switch de privacidad
+  correspondiente activo, el botón se sustituye por una nota: nunca se
+  exportan importes enmascarados.
 - Vacíos: mensaje y acción; nunca un gráfico sin ejes ni contexto.
 
 ### Presupuestos
