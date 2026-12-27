@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest'
+import { i18n } from './i18n'
 import {
+  accountTypeLabel,
   defaultAccountTypeName,
   topLevelAccounts,
   validatePortfolioExchangeRate,
 } from './accountUi'
+
+describe('account type labels', () => {
+  it('localizes the API type names', () => {
+    i18n.activate('es')
+    expect(accountTypeLabel('BANK')).toBe('Cuenta bancaria')
+    expect(accountTypeLabel('CASH')).toBe('Efectivo')
+    expect(accountTypeLabel('CCARD')).toBe('Tarjeta de crédito')
+    expect(accountTypeLabel('INVST')).toBe('Inversión')
+    expect(accountTypeLabel('ASSET')).toBe('Activo')
+    expect(accountTypeLabel('LIABILITY')).toBe('Pasivo')
+    i18n.activate('en')
+    expect(accountTypeLabel('BANK')).toBe('Bank account')
+    expect(accountTypeLabel('UNKNOWN')).toBe('UNKNOWN')
+  })
+})
 
 describe('account editor defaults', () => {
   it('offers a bank account when the account tab is active', () => {

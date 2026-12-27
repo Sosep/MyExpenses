@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { plural, t } from '@lingui/core/macro'
 import type { Account } from '../../types'
 import { describeError, getBudgetHistory, getBudgetVariance } from '../../api'
-import { formatPercent } from '../../format'
+import { formatDateRange, formatPercent } from '../../format'
 import { useAsync } from '../../hooks'
 import { Money } from '../../privacy'
-import { groupingLabel } from '../../budgetUi'
+import { budgetHistoryLabel, budgetPeriodLabel, groupingLabel } from '../../budgetUi'
 import { SearchSelect } from '../SearchSelect'
 import {
   budgetPercent,
@@ -246,7 +246,7 @@ export function BudgetsTab({
               title={entry.budget.title}
               description={`${groupingLabel(entry.budget.grouping)} · ${
                 account?.label ?? entry.budget.accountName ?? ''
-              } · ${entry.progress.periodDescription}`}
+              } · ${budgetPeriodLabel(entry.progress)}`}
               action={
                 <button
                   type="button"
@@ -329,7 +329,10 @@ export function BudgetsTab({
         <Card
           key={entry.budgetId}
           title={entry.title}
-          description={t`Assigned against spending by category · ${entry.periodStart} – ${entry.periodEnd}`}
+          description={t`Assigned against spending by category · ${formatDateRange(
+            entry.periodStart,
+            entry.periodEnd,
+          )}`}
         >
           <div className="summary-rows">
             <div className="summary-row">
@@ -472,7 +475,7 @@ export function BudgetsTab({
               {(history.data ?? []).map((point, index) => (
                 <div className="summary-row" key={`${point.periodYear}-${point.periodSecond}-${index}`}>
                   <span>
-                    {point.periodDescription}
+                    {budgetHistoryLabel(point, historyBudget?.progress)}
                     <span className="card-note">
                       {' '}
                       ·{' '}

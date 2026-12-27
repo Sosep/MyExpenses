@@ -11,7 +11,7 @@ Read this before changing code. Detailed sources:
 
 - `/api/v1`: read endpoints plus create/update/delete for simple transactions,
   transfers and splits.
-- API routes covered on the JVM by 128 tests — 95 `ApiRoutesTest`, 13
+- API routes covered on the JVM by 131 tests — 96 `ApiRoutesTest`, 15
   `BalanceMathTest`, 4 `BreakdownSelectionTest`, 7 `CategoryBranchTest`, 5
   `LoginThrottleTest` and 4 `SessionStoreTest` — with a fake
   `WebApiDataSource` and Ktor `testApplication`. The pure balance folding and
@@ -213,9 +213,16 @@ Read this before changing code. Detailed sources:
   The pure folding lives in `BalanceMath.kt` (`BalanceMathTest`); the last point
   reconciles with `currentBalanceMinor`, and the test fixture covers opening,
   both transfer legs, a split parent and a retroactive movement.
-  Category breakdown uses split parts; the rest count whole transactions. Month
+  Category breakdown uses split parts for amounts, but visible counts and the
+  Flows `Operaciones` KPI follow the active flow side and count whole
+  operations (`expenseCount`/`incomeCount` in `/reports/summary`). Month
   indexes are 0-based (`second`: November = 10) from the provider to the API;
-  the SPA keeps `YYYY-MM` and converts at the call boundary.
+  the SPA keeps `YYYY-MM` and converts at the call boundary. The balance-series
+  queries group through the provider's `groupBy` URI parameter and return a
+  flat dense series (`200`) on empty ranges. Report drill-down panels close
+  with `Escape`; budget periods and account types are localized in ES/EN.
+  Report budget breakdowns use the visible shared period filter, and Flows
+  hides “Biggest changes” when there is no previous period.
 - Reports UI: `ReportsSection` + `components/reports/*`, `LineChart` (own SVG,
   no chart dependency, hover/touch tooltip, toggleable legend, textual table,
   `prefers-reduced-motion`) and the extended `Chart` bars (day/week/month/year
@@ -229,8 +236,9 @@ Read this before changing code. Detailed sources:
   selectable 12-month history). The shared account is the web's one remembered
   account (topbar/Transactions), so Resumen, Flujos and the annual section
   follow it; only the Patrimonio chart keeps its own multi-selection. The
-  period and comparison are shared by Resumen/Flujos and are not rendered on
-  Patrimonio/Inversiones/Presupuestos. Legacy `?tab=expenses|income` links open
+  period is shared by Resumen/Flujos/Presupuestos; comparison is shared by
+  Resumen/Flujos and not rendered on Patrimonio/Inversiones/Presupuestos.
+  Legacy `?tab=expenses|income` links open
   Flujos on that side. The last-12-months annual section (`AnnualSection`,
   fixed trailing range, server totals and averages, one row per month linking
   into Flujos) lives inside Resumen. Every visible breakdown, the accounts

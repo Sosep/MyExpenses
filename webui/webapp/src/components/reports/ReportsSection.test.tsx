@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '../../i18n'
 import type {
@@ -81,6 +81,8 @@ const summary: ReportSummary = {
   expensesMinor: -180000,
   netMinor: 120000,
   count: 12,
+  expenseCount: 10,
+  incomeCount: 2,
   returnsMinor: 0,
 }
 
@@ -219,6 +221,25 @@ describe('report URL state', () => {
     expect(screen.queryByRole('button', { name: 'This month' })).not.toBeInTheDocument()
   })
 
+  it('shares the visible period selector with the budgets report', async () => {
+    renderAt('&tab=budgets&period=year')
+    await waitFor(() => expect(getBudgetVariance).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'This year' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'This month' }))
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search)
+      expect(params.get('period')).toBe('month')
+    })
+    expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.queryByLabelText('Compare with')).not.toBeInTheDocument()
+  })
+
   it('shares the category filter across both flow sides', async () => {
     renderAt('&tab=expenses&reportCategory=2')
 
@@ -248,5 +269,82 @@ describe('report URL state', () => {
         screen.getByRole('button', { name: 'Remove filter: Food' }),
       ).toBeInTheDocument(),
     )
+  })
+
+  it('narrows the operations KPI with the active flow side', async () => {
+    renderAt('&tab=flows&flowType=expense&period=custom&from=2026-11-01&to=2026-11-30')
+    const operations = async () =>
+      (await screen.findByText('Operations')).closest('.kpi')?.textContent ?? ''
+
+    await waitFor(async () => expect(await operations()).toContain('10'))
+    fireEvent.click(screen.getByRole('button', { name: 'Income' }))
+    await waitFor(async () => expect(await operations()).toContain('2'))
+    fireEvent.click(screen.getByRole('button', { name: 'Both' }))
+    await waitFor(async () => expect(await operations()).toContain('12'))
+  })
+
+  it('does not invent biggest changes without a previous period', async () => {
+    getReportSummary.mockImplementation(
+      async (_accountId: unknown, from: unknown) =>
+        from === '2026-11-01'
+          ? summary
+          : {
+              ...summary,
+              incomeMinor: 0,
+              expensesMinor: 0,
+              netMinor: 0,
+              count: 0,
+              expenseCount: 0,
+              incomeCount: 0,
+              returnsMinor: 0,
+            },
+    )
+    getBreakdown.mockResolvedValue({
+      ...breakdown(1, 'Food'),
+      items: [
+        {
+          id: 1,
+          label: 'Food',
+          amountMinor: 180000,
+          count: 10,
+          share: 100,
+          previousAmountMinor: 0,
+          previousCount: 0,
+          previousShare: 0,
+        },
+      ],
+    })
+    renderAt(
+      '&tab=flows&flowType=expense&period=custom&from=2026-11-01&to=2026-11-30&compare=previous',
+    )
+    const heading = await screen.findByRole('heading', { name: 'Biggest changes' })
+    const card = heading.closest('section') as HTMLElement
+    expect(within(card).getByText('No previous period to compare')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'View operations' })).not.toBeInTheDocument()
+  })
+
+  it('closes a report drill-down panel with Escape', async () => {
+    renderAt('&tab=flows&flowType=expense')
+    const open = await screen.findByRole('button', { name: 'View operations' })
+    fireEvent.click(open)
+    await screen.findByRole('dialog', { name: 'Food' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Food' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('localizes the uncategorized breakdown label in Spanish', async () => {
+    i18n.activate('es')
+    try {
+      getBreakdown.mockResolvedValue({
+        ...breakdown(0, 'No category'),
+        items: [{ id: 0, label: 'No category', amountMinor: 180000, count: 10, share: 100 }],
+      })
+      renderAt('&tab=flows&flowType=expense')
+      await waitFor(() => expect(screen.getByText('Sin categoría')).toBeInTheDocument())
+    } finally {
+      i18n.activate('en')
+    }
   })
 })

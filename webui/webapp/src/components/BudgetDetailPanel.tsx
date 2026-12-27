@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { t } from '@lingui/core/macro'
 import type { Budget, BudgetProgress } from '../types'
 import { describeError, getBudgetBreakdown, getBudgetHistory } from '../api'
-import { budgetDrilldownSearch, daysLeft, groupingLabel, progressRatio } from '../budgetUi'
+import { budgetDrilldownSearch, budgetPeriodLabel, daysLeft, groupingLabel, progressRatio } from '../budgetUi'
 import { useFocusTrap } from '../useFocusTrap'
 import { formatMonthShort, formatPercent, statusLabel } from '../format'
 import { useMoney } from '../privacy'
@@ -166,7 +166,7 @@ export function BudgetDetailPanel({
 
         <div className="panel-body">
           <div>
-            <div className="budget-period">{progress.periodDescription}</div>
+            <div className="budget-period">{budgetPeriodLabel(progress)}</div>
             <div className="budget-detail-hero">
               <span className="budget-detail-amount">
                 {money(progress.spentMinor)} <small>{t`of`} {money(progress.allocatedMinor)}</small>
@@ -295,7 +295,7 @@ export function BudgetDetailPanel({
                     ? `${formatMonthShort(point.periodYear, point.periodSecond)} ${String(
                         point.periodYear,
                       ).slice(2)}`
-                    : point.periodDescription
+                    : budgetPeriodLabel(progress)
                 const percent =
                   point.allocatedMinor > 0
                     ? Math.round((point.spentMinor / point.allocatedMinor) * 100)

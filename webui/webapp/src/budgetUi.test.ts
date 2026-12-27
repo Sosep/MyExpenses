@@ -1,5 +1,54 @@
 import { describe, expect, it } from 'vitest'
-import { budgetDrilldownSearch } from './budgetUi'
+import { i18n } from './i18n'
+import { budgetDrilldownSearch, budgetPeriodLabel } from './budgetUi'
+
+describe('budget period label', () => {
+  it('formats a monthly period in the active locale instead of the server text', () => {
+    i18n.activate('es')
+    expect(
+      budgetPeriodLabel({
+        grouping: 'MONTH',
+        periodYear: 2026,
+        periodSecond: 11,
+        periodStart: '2026-12-01',
+        periodEnd: '2026-12-31',
+      }),
+    ).toContain('diciembre')
+    i18n.activate('en')
+    expect(
+      budgetPeriodLabel({
+        grouping: 'MONTH',
+        periodYear: 2026,
+        periodSecond: 11,
+        periodStart: '2026-12-01',
+        periodEnd: '2026-12-31',
+      }),
+    ).toBe('December 2026')
+  })
+
+  it('formats a one-time range without the ambiguous numeric form', () => {
+    i18n.activate('en')
+    expect(
+      budgetPeriodLabel({
+        grouping: 'NONE',
+        periodYear: null,
+        periodSecond: null,
+        periodStart: '2026-06-01',
+        periodEnd: '2026-06-30',
+      }),
+    ).toBe('1 Jun 2026 – 30 Jun 2026')
+    i18n.activate('es')
+    expect(
+      budgetPeriodLabel({
+        grouping: 'NONE',
+        periodYear: null,
+        periodSecond: null,
+        periodStart: '2026-06-01',
+        periodEnd: '2026-06-30',
+      }),
+    ).toBe('1 jun 2026 – 30 jun 2026')
+  })
+})
 
 const base = {
   accountId: 2,

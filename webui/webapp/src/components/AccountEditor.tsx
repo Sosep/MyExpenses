@@ -8,7 +8,7 @@ import {
   getAccountTypes,
 } from '../api'
 import { useAsync } from '../hooks'
-import { defaultAccountTypeName, validatePortfolioExchangeRate } from '../accountUi'
+import { accountTypeLabel, defaultAccountTypeName, validatePortfolioExchangeRate } from '../accountUi'
 import { parseAmountMinor } from '../format'
 import { useFocusTrap } from '../useFocusTrap'
 import { IconX } from './Icons'
@@ -200,7 +200,7 @@ export function AccountEditor({
               >
                 {(types.data ?? []).map((entry: AccountTypeEntry) => (
                   <option key={entry.id} value={entry.id}>
-                    {entry.name}
+                    {accountTypeLabel(entry.name)}
                   </option>
                 ))}
               </select>

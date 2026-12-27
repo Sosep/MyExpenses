@@ -24,6 +24,15 @@ describe('describeError', () => {
     )
   })
 
+  it('hides the raw internal server error behind localized copy', () => {
+    i18n.activate('es')
+    const message = describeError(
+      new ApiError(500, 'internal_error', 'Internal server error'),
+    )
+    expect(message).toBe('El móvil no pudo completar la solicitud.')
+    expect(message).not.toContain('Internal server error')
+  })
+
   it('falls back to the server text for an unknown code', () => {
     i18n.activate('es')
     expect(describeError(new ApiError(409, 'something_new', 'Server text'))).toBe('Server text')

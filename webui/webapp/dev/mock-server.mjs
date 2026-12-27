@@ -3346,6 +3346,22 @@ createServer(async (request, response) => {
       const expenses = flowRows
         .filter((item) => item.amountMinor < 0)
         .reduce((total, item) => total + item.amountMinor, 0)
+      const flowSideMatches = (row, side) => {
+        if (side === 'both') return true
+        if (side === 'expense') {
+          return (
+            row.amountMinor < 0 ||
+            (row.amountMinor > 0 && isExpenseCategory(row.category?.id))
+          )
+        }
+        return row.amountMinor > 0 && !isExpenseCategory(row.category?.id)
+      }
+      const operationCount = (side) =>
+        new Set(
+          flowEntries
+            .filter((entry) => flowMatches(entry) && flowSideMatches(entry.row, side))
+            .map((entry) => entry.parent.id),
+        ).size
       // Refunds: positive amounts on expense categories. Split parts carry
       // their own category, so they are counted one by one.
       const returnsMinor = flowRows.reduce(
@@ -3365,6 +3381,8 @@ createServer(async (request, response) => {
         expensesMinor: expenses,
         netMinor: income + expenses,
         count: items.length,
+        expenseCount: operationCount('expense'),
+        incomeCount: operationCount('income'),
         returnsMinor,
       })
     }
@@ -3432,7 +3450,7 @@ createServer(async (request, response) => {
                 id: part.category?.id ?? 0,
                 label: part.category?.path ?? 'No category',
                 amountMinor: part.amountMinor,
-                count: 1,
+                operationId: item.id,
               })
             }
           } else if (item.category && matchesType(item)) {
@@ -3440,7 +3458,7 @@ createServer(async (request, response) => {
               id: item.category.id,
               label: item.category.path ?? item.category.label,
               amountMinor: item.amountMinor,
-              count: 1,
+              operationId: item.id,
             })
           }
         }
@@ -3451,7 +3469,7 @@ createServer(async (request, response) => {
             id: item.payee?.id ?? 0,
             label: item.payee?.label ?? 'No payee',
             amountMinor: item.amountMinor,
-            count: 1,
+            operationId: item.id,
           })
         }
       } else if (by === 'method') {
@@ -3461,7 +3479,7 @@ createServer(async (request, response) => {
             id: item.method?.id ?? 0,
             label: item.method?.label ?? 'No method',
             amountMinor: item.amountMinor,
-            count: 1,
+            operationId: item.id,
           })
         }
       } else {
@@ -3473,7 +3491,7 @@ createServer(async (request, response) => {
               id: tag.id,
               label: tag.label,
               amountMinor: item.amountMinor,
-              count: 1,
+              operationId: item.id,
             })
           }
         }
@@ -3481,14 +3499,20 @@ createServer(async (request, response) => {
       const grouped = new Map()
       for (const entry of entries) {
         const key = `${entry.id}-${entry.label}`
-        const current = grouped.get(key) ?? { ...entry, count: 0, amountMinor: 0 }
-        current.count += entry.count
+        const current =
+          grouped.get(key) ?? { id: entry.id, label: entry.label, amountMinor: 0, operations: new Set() }
+        current.operations.add(entry.operationId)
         current.amountMinor += entry.amountMinor
         grouped.set(key, current)
       }
       const items = [...grouped.values()]
         .filter((item) => by !== 'category' || inBranch(item.id))
-        .map((item) => ({ ...item, amountMinor: Math.abs(item.amountMinor) }))
+        .map((item) => ({
+          id: item.id,
+          label: item.label,
+          amountMinor: Math.abs(item.amountMinor),
+          count: item.operations.size,
+        }))
       const total = items.reduce((sum, item) => sum + item.amountMinor, 0)
       const result = items
         .map((item) => ({

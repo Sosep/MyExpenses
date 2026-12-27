@@ -494,7 +494,10 @@ Filters: [search] [account] [All|Expenses|Income] [Month]
 - Al filtrar se oculta el resumen mensual (los KPIs no están filtrados) y el
   contador de la cabecera muestra las transacciones que cumplen.
 - `Clear filters` aparece solo cuando hay algún filtro.
-- En móvil la rejilla pasa a dos columnas y el botón ocupa la fila completa.
+- En móvil la rejilla pasa a dos columnas, los grupos segmentados (estado y
+  transferencias) ocupan la fila completa y sus botones pueden envolver en
+  varias líneas para no provocar scroll horizontal a 390 px; el botón ocupa la
+  fila completa.
 
 ### Transacción simple (editor)
 
@@ -602,9 +605,9 @@ This month
   El rail sigue con Overview, Transactions, Reports, Budgets, Files y Data.
 - Pestañas secundarias desplazables, subrayado `--accent` en la activa. En móvil
   ocupan una sola fila con scroll horizontal; nunca una rejilla de botones.
-- Filtros globales: periodo y comparación, en una fila que se pliega, solo en
-  Resumen y Flujos; Patrimonio, Inversiones y Presupuestos usan su propio
-  rango o filtros y no los heredan. La cuenta de Resumen, Flujos y el informe
+- Filtros globales: periodo compartido por Resumen, Flujos y Presupuestos;
+  comparación solo en Resumen y Flujos. Patrimonio e Inversiones usan su propio
+  rango y no heredan el periodo. La cuenta de Resumen, Flujos y el informe
   anual es la **cuenta única recordada de la web** (la del topbar y
   Transacciones): una sola para todas las pantallas, sin memoria por sección;
   la selección múltiple del gráfico de Patrimonio es la excepción (compara

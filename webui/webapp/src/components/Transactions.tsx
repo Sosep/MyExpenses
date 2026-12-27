@@ -672,7 +672,7 @@ export function Transactions({
             }
           />
         </label>
-        <div className="field">
+        <div className="field filter-segmented">
           <span className="field-label">{t`Status`}</span>
           <div className="segmented" role="group" aria-label={t`Status`}>
             {(['UNRECONCILED', 'CLEARED', 'RECONCILED'] as const).map((status) => (
@@ -695,7 +695,7 @@ export function Transactions({
             ))}
           </div>
         </div>
-        <div className="field">
+        <div className="field filter-segmented">
           <span className="field-label">{t`Transfers`}</span>
           <div className="segmented" role="group" aria-label={t`Transfers`}>
             {(

@@ -1426,6 +1426,10 @@ button:disabled {
   @apply min-w-0;
 }
 
+.transaction-filters .segmented {
+  @apply flex-wrap;
+}
+
 .transaction-filters.open {
   @apply grid;
 }
@@ -1442,6 +1446,10 @@ button:disabled {
 
   .transaction-filters {
     @apply hidden grid-cols-[1fr_1fr] gap-2;
+  }
+
+  .transaction-filters .filter-segmented {
+    @apply col-span-full;
   }
 
   .clear-filters {

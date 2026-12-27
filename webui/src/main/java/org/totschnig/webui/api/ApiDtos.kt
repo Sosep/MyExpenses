@@ -498,6 +498,12 @@ data class ReportSummaryDto(
     val netMinor: Long,
     val count: Long,
     /**
+     * Whole operations matching each flow side, so the Flows KPI follows the
+     * Spending/Income/Both toggle instead of showing the period total.
+     */
+    val expenseCount: Long = 0,
+    val incomeCount: Long = 0,
+    /**
      * Positive amounts booked on expense categories (a refund). They net the
      * expense KPI but are not ordinary income.
      */

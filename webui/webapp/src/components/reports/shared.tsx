@@ -64,6 +64,22 @@ export function Delta({
   )
 }
 
+/** Localizes the API's technical labels for the rows without a group value. */
+export function breakdownLabel(label: string): string {
+  switch (label) {
+    case 'No category':
+      return t`No category`
+    case 'No payee':
+      return t`No payee`
+    case 'No method':
+      return t`No method`
+    case 'No tag':
+      return t`No tag`
+    default:
+      return label
+  }
+}
+
 export function Card({
   title,
   description,
@@ -243,7 +259,7 @@ export function BreakdownCard({
             <div key={`${item.id}-${item.label}`} className="breakdown-item">
               <div className="breakdown-row">
                 <div className="breakdown-main">
-                  <span className="breakdown-label">{item.label}</span>
+                  <span className="breakdown-label">{breakdownLabel(item.label)}</span>
                   <span className="breakdown-amount">
                     <Money
                       scope="totals"

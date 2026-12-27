@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { i18n } from './i18n'
 import type { AccountTypeEntry, Category, CurrencyEntry, Method } from './types'
 import {
   accountTypeNames,
@@ -68,6 +69,7 @@ describe('price history commodities', () => {
 })
 
 describe('method account types', () => {
+  i18n.activate('en')
   const types: AccountTypeEntry[] = [
     { id: 1, name: 'CASH', isAsset: true, supportsReconciliation: false },
     { id: 2, name: 'BANK', isAsset: true, supportsReconciliation: true },
@@ -82,7 +84,7 @@ describe('method account types', () => {
       type: 0,
       accountTypes: ['1', '2'],
     }
-    expect(accountTypeNames(method, types)).toBe('CASH, BANK')
+    expect(accountTypeNames(method, types)).toBe('Cash, Bank account')
   })
 
   it('falls back to the id for a type the server no longer lists', () => {

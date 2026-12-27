@@ -49,6 +49,16 @@ export function formatDate(
   return new Intl.DateTimeFormat(uiLocale(), options).format(parseIsoDate(iso))
 }
 
+export function formatDateRange(
+  from: string,
+  to: string,
+  options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' },
+): string {
+  if (!from) return ''
+  if (!to || from === to) return formatDate(from, options)
+  return `${formatDate(from, options)} – ${formatDate(to, options)}`
+}
+
 export function formatMonth(year: number, second: number): string {
   return new Intl.DateTimeFormat(uiLocale(), { month: 'long', year: 'numeric' }).format(
     new Date(year, second, 1),

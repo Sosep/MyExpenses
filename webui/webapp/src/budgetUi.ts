@@ -1,5 +1,36 @@
 import { t } from '@lingui/core/macro'
-import type { BudgetCriteria, BudgetProgress } from './types'
+import type { BudgetCriteria, BudgetHistoryPoint, BudgetProgress } from './types'
+import { formatDateRange, formatMonth } from './format'
+
+type BudgetPeriodFields = Pick<
+  BudgetProgress,
+  'grouping' | 'periodYear' | 'periodSecond' | 'periodStart' | 'periodEnd'
+>
+
+/** The budget's period in the active locale, without the server's copy. */
+export function budgetPeriodLabel(progress: BudgetPeriodFields): string {
+  if (
+    progress.grouping === 'MONTH' &&
+    progress.periodYear != null &&
+    progress.periodSecond != null
+  ) {
+    return formatMonth(progress.periodYear, progress.periodSecond)
+  }
+  if (progress.grouping === 'YEAR' && progress.periodYear != null) {
+    return String(progress.periodYear)
+  }
+  return formatDateRange(progress.periodStart, progress.periodEnd)
+}
+
+export function budgetHistoryLabel(
+  point: BudgetHistoryPoint,
+  progress?: BudgetPeriodFields | null,
+): string {
+  if (point.periodYear != null && point.periodSecond != null) {
+    return formatMonth(point.periodYear, point.periodSecond)
+  }
+  return progress ? budgetPeriodLabel(progress) : point.periodDescription
+}
 
 /** The grouping name the API returns, in the copy the app uses. */
 export function groupingLabel(grouping: string): string {

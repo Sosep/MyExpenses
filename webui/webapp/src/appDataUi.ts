@@ -1,3 +1,4 @@
+import { accountTypeLabel } from './accountUi'
 import type { AccountTypeEntry, Category, CurrencyEntry, Method } from './types'
 
 export const FLAG_EXPENSE = 1
@@ -55,6 +56,9 @@ export function nonFiatCurrencies(currencies: CurrencyEntry[]): CurrencyEntry[] 
  */
 export function accountTypeNames(method: Method, types: AccountTypeEntry[]): string {
   return method.accountTypes
-    .map((id) => types.find((entry) => String(entry.id) === id)?.name ?? id)
+    .map((id) => {
+      const name = types.find((entry) => String(entry.id) === id)?.name
+      return name ? accountTypeLabel(name) : id
+    })
     .join(', ')
 }

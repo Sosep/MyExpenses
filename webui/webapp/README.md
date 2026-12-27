@@ -33,10 +33,13 @@ presupuestos e informes.
   comparten divisa y periodo, sobregiro explícito y días restantes. Alta,
   edición y borrado desde un panel lateral, con asignación por categoría para el
   periodo actual, total específico del periodo, rollover del importe no gastado y duplicación.
-- Informes: seis vistas (Resumen, Gastos, Ingresos, Cuentas, Inversiones y
-  Presupuestos), histórico de saldos total o por cuenta, evolución, desglose por
-  categoría, inversiones valoradas al último precio manual y seguimiento de
-  presupuestos; drill-down al detalle de cada grupo.
+- Informes: cinco pestañas (Resumen, Flujos, Patrimonio, Inversiones y
+  Presupuestos), con Flujos fusionando Gastos/Ingresos y agrupación global,
+  Patrimonio por activos/deudas o por cuenta, inversiones valoradas al último
+  precio manual, informe anual y seguimiento de presupuestos; el periodo es
+  compartido por Resumen, Flujos y Presupuestos y cada panel de drill-down se
+  cierra con `Escape`, botón o Atrás. Las tarjetas y desgloses usan el locale
+  activo para periodos, fechas y tipos de cuenta.
 - PWA: manifiesto, iconos y service worker. Cachea el shell de `/app` y trata el
   API como solo red; avisa sin conexión y cuando hay una versión nueva.
 - i18n: inglés y español con Lingui (`.po`). Selector de idioma en la barra
@@ -181,7 +184,7 @@ El detalle de una transacción abre una entrada de historial: atrás lo cierra.
 | `?view=reports` | Informes: abre Resumen |
 | `?view=reports&tab=flows` / `accounts` / `investments` / `budgets` | Abre esa pestaña (`tab=expenses\|income` antiguos abren Flujos en su lado) |
 | `?view=reports&tab=flows&flowType=income\|both` | Flujos en el lado indicado (se recuerda entre visitas) |
-| `?view=reports&period=week\|month\|quarter\|year\|lastYear\|custom` | Periodo global; con `custom` usa `from`/`to` |
+| `?view=reports&period=week\|month\|quarter\|year\|lastYear\|custom` | Periodo global compartido por Resumen, Flujos y Presupuestos; con `custom` usa `from`/`to` |
 | `?view=reports&tab=accounts&accountId=2` | Abre Cuentas en modo Por cuenta con esa cuenta |
 | `?view=reports&tab=expenses&reportCategory=2` | Filtra Gastos por esa categoría (también `income` en Ingresos) |
 | `?view=reports&compare=previous` | Compara con el periodo anterior |

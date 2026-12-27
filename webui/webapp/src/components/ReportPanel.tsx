@@ -1,11 +1,12 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { plural, t } from '@lingui/core/macro'
 import type { BreakdownItem, Transaction } from '../types'
 import { describeError, getAccountTransactions, getReportTransactions } from '../api'
-import { useFocusTrap } from '../useFocusTrap'
+import { isTopPanel, useFocusTrap } from '../useFocusTrap'
 import { formatDate } from '../format'
 import { Money } from '../privacy'
 import { useAsync } from '../hooks'
+import { breakdownLabel } from './reports/shared'
 import { IconX } from './Icons'
 
 interface ReportPanelProps {
@@ -41,6 +42,19 @@ export function ReportPanel({
 }: ReportPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
   useFocusTrap(panelRef)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !isTopPanel(panelRef.current)) return
+      onClose()
+    }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [onClose])
   const page = useAsync(
     () =>
       accountRangeLabel !== undefined || by === undefined || item === undefined
@@ -58,7 +72,7 @@ export function ReportPanel({
     ],
   )
   const items = page.data?.items ?? []
-  const title = item?.label ?? accountRangeLabel ?? ''
+  const title = item ? breakdownLabel(item.label) : (accountRangeLabel ?? '')
 
   return (
     <>

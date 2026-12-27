@@ -282,9 +282,11 @@ export function ReportsSection({
     activeCategoryIds.join(','),
   ])
 
-  // Patrimonio, Inversiones and Presupuestos have their own range/filters; the
-  // shared period would be inert there and must not be presented.
-  const showPeriod = tab === 'summary' || tab === 'flows'
+  // Patrimonio and Inversiones have their own range/filter; Resumen, Flujos
+  // and Presupuestos share the visible period selector. Comparison only
+  // applies to Resumen and Flujos.
+  const showPeriod = tab === 'summary' || tab === 'flows' || tab === 'budgets'
+  const showCompare = tab === 'summary' || tab === 'flows'
 
   return (
     <div className="reports-section">
@@ -315,16 +317,18 @@ export function ReportsSection({
                 ),
               )}
             </div>
-            <label className="field compact-field">
-              <span>{t`Compare with`}</span>
-              <select
-                value={compare}
-                onChange={(event) => setCompare(event.target.value as ReportCompare)}
-              >
-                <option value="none">{t`Nothing`}</option>
-                <option value="previous">{t`Previous period`}</option>
-              </select>
-            </label>
+            {showCompare ? (
+              <label className="field compact-field">
+                <span>{t`Compare with`}</span>
+                <select
+                  value={compare}
+                  onChange={(event) => setCompare(event.target.value as ReportCompare)}
+                >
+                  <option value="none">{t`Nothing`}</option>
+                  <option value="previous">{t`Previous period`}</option>
+                </select>
+              </label>
+            ) : null}
             {period === 'custom' ? (
               <>
                 <label className="field compact-field">

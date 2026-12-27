@@ -27,6 +27,42 @@ class BalanceMathTest {
     }
 
     @Test
+    fun `movements on several days of a month change the series on their own dates`() {
+        val from = LocalDate.parse("2026-06-01")
+        val to = LocalDate.parse("2026-06-30")
+        val series = foldBalanceSeries(
+            100000,
+            listOf(
+                BalanceDay(LocalDate.parse("2026-06-05"), -10000),
+                BalanceDay(LocalDate.parse("2026-06-17"), 25000),
+                BalanceDay(LocalDate.parse("2026-06-28"), -5000)
+            ),
+            from,
+            to,
+            BalanceGranularity.DAY
+        )
+        assertEquals(100000, series.first { it.date == "2026-06-04" }.balanceMinor)
+        assertEquals(90000, series.first { it.date == "2026-06-05" }.balanceMinor)
+        assertEquals(115000, series.first { it.date == "2026-06-17" }.balanceMinor)
+        assertEquals(110000, series.last().balanceMinor)
+    }
+
+    @Test
+    fun `an empty range keeps the starting balance across every point`() {
+        val from = LocalDate.parse("2026-01-01")
+        val to = LocalDate.parse("2026-01-28")
+        val series = foldBalanceSeries(
+            123400,
+            emptyList(),
+            from,
+            to,
+            BalanceGranularity.DAY
+        )
+        assertEquals(28, series.size)
+        assertTrue(series.all { it.balanceMinor == 123400L })
+    }
+
+    @Test
     fun `the last point reconciles with opening plus every movement`() {
         val from = LocalDate.parse("2026-05-01")
         val to = LocalDate.parse("2026-11-21")

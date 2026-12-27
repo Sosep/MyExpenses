@@ -167,8 +167,20 @@ export function FlowsTab({
     by === 'category' &&
     childrenOf(item.id) &&
     !(categoryIds.length === 1 && categoryIds[0] === item.id)
-  const breakdownItems = breakdown.data?.items ?? []
-  const movers = compare
+  const noGroupLabel =
+    by === 'category'
+      ? t`No category`
+      : by === 'payee'
+        ? t`No payee`
+        : by === 'method'
+          ? t`No method`
+          : t`No tag`
+  const breakdownItems = (breakdown.data?.items ?? []).map((item) =>
+    item.id === 0 ? { ...item, label: noGroupLabel } : item,
+  )
+  const previousComparable =
+    compare && previous.data != null && previous.data.count > 0
+  const movers = previousComparable
     ? breakdownItems
         .filter((item) => item.previousAmountMinor !== undefined)
         .map((item) => ({
@@ -181,6 +193,12 @@ export function FlowsTab({
         )
         .slice(0, 3)
     : []
+  const operationCount =
+    flowType === 'expense'
+      ? (totals?.expenseCount ?? totals?.count ?? 0)
+      : flowType === 'income'
+        ? (totals?.incomeCount ?? totals?.count ?? 0)
+        : (totals?.count ?? 0)
 
   return (
     <>
@@ -267,7 +285,7 @@ export function FlowsTab({
         <Kpi
           label={t`Operations`}
           tone="lav"
-          value={totals?.count ?? 0}
+          value={operationCount}
           foot={t`${range.from} – ${range.to}`}
         />
         {flowType === 'expense' ? (
@@ -402,30 +420,38 @@ export function FlowsTab({
         }
       />
 
-      {movers.length > 0 ? (
+      {compare && breakdown.data && !previous.loading ? (
         <Card
           title={t`Biggest changes`}
           description={t`The groups that moved most against the previous period.`}
         >
-          <div className="summary-rows">
-            {movers.map(({ item, delta }) => (
-              <div className="summary-row" key={`${item.id}-${item.label}`}>
-                <span>{item.label}</span>
-                <strong>
-                  <Money
-                    scope="totals"
-                    amountMinor={delta}
-                    currency={breakdown.data?.currency ?? currency}
-                    fractionDigits={breakdown.data?.fractionDigits ?? fractionDigits}
-                    showSign
-                  />
-                </strong>
-                <button type="button" className="link" onClick={() => setSelected(item)}>
-                  {t`View operations`}
-                </button>
-              </div>
-            ))}
-          </div>
+          {movers.length > 0 ? (
+            <div className="summary-rows">
+              {movers.map(({ item, delta }) => (
+                <div className="summary-row" key={`${item.id}-${item.label}`}>
+                  <span>{item.label}</span>
+                  <strong>
+                    <Money
+                      scope="totals"
+                      amountMinor={delta}
+                      currency={breakdown.data?.currency ?? currency}
+                      fractionDigits={breakdown.data?.fractionDigits ?? fractionDigits}
+                      showSign
+                    />
+                  </strong>
+                  <button type="button" className="link" onClick={() => setSelected(item)}>
+                    {t`View operations`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="card-note report-note">
+              {previousComparable
+                ? t`No change vs the previous period`
+                : t`No previous period to compare`}
+            </p>
+          )}
         </Card>
       ) : null}
 

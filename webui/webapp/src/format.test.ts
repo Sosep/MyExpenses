@@ -5,6 +5,7 @@ import {
   amountInputValue,
   decimalInputValue,
   formatDate,
+  formatDateRange,
   formatMoney,
   formatMonth,
   formatMonthKey,
@@ -51,6 +52,13 @@ describe('dates', () => {
   it('formats a date with the active locale', () => {
     i18n.activate('es')
     expect(formatDate('2026-11-17', { day: '2-digit', month: 'short' })).toContain('17')
+  })
+
+  it('formats a date range with the active locale', () => {
+    i18n.activate('es')
+    expect(formatDateRange('2026-06-01', '2026-06-30')).toBe('1 jun 2026 – 30 jun 2026')
+    i18n.activate('en')
+    expect(formatDateRange('2026-06-01', '2026-06-30')).toBe('1 Jun 2026 – 30 Jun 2026')
   })
 
   it('computes the last day of a month', () => {

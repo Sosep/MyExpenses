@@ -970,6 +970,8 @@ los criterios no aparece.
   "expensesMinor": -113867,
   "netMinor": 181133,
   "count": 59,
+  "expenseCount": 52,
+  "incomeCount": 7,
   "returnsMinor": 5000
 }
 ```
@@ -980,7 +982,11 @@ de ingresos `incomeMinor − returnsMinor`; `netMinor` no cambia. `incomeMinor` 
 `expensesMinor` agregan las **partes** de una dividida por su propia categoría y
 signo (nunca el padre, que es el total técnico); `count` sigue contando
 operaciones completas, así que una dividida es una operación y no una por parte.
-Una devolución nunca se presenta como ingreso ordinario.
+`expenseCount` e `incomeCount` cuentan las operaciones completas que cumplen el
+lado de gasto/ingreso y los criterios del resumen, para que el KPI `Operaciones`
+de Flujos siga el filtro activo (una dividida con partes en ambos lados puede
+contar en los dos lados, pero una sola vez en cada uno). Una devolución nunca se
+presenta como ingreso ordinario.
 
 `summary` acepta además los criterios de la lista (`categoryId` con rama,
 `payeeId`, `tagId`, `methodId`, `status` repetibles; OR dentro de cada
@@ -1018,8 +1024,10 @@ que `status=VOID` a solas devuelve ceros.
   lugar de desaparecer. `type=income` excluye esos positivos: una devolución
   nunca aparece como ingreso. `type=both` conserva el signo de cada fila.
 - `by=category` agrega las partes de una dividida y excluye el padre; `payee`,
-  `method` y `tag` cuentan la transacción completa (padre) una vez. Los importes
-  de las filas son la magnitud de la suma neta (`|suma|`).
+  `method` y `tag` cuentan la transacción completa (padre) una vez. El `count`
+  visible cuenta **operaciones completas** en todos los agrupamientos: una
+  dividida cuenta una vez por grupo que toca, nunca una vez por parte. Los
+  importes de las filas son la magnitud de la suma neta (`|suma|`).
 - Una transacción con varias etiquetas aparece en cada etiqueta; el total del
   reparto por etiqueta puede superar el gasto real del periodo.
 - `by` admite también `method`; inválido: `400 invalid_by`; `type` inválido:
@@ -1054,8 +1062,10 @@ que `status=VOID` a solas devuelve ceros.
 `saldo(fecha) = saldo de apertura + Σ movimientos con fecha efectiva ≤ fecha`.
 Los movimientos `VOID` y archivados se excluyen; una dividida cuenta por su
 padre (las partes duplicarían el saldo); una transferencia conserva su signo en
-cada cuenta y suma cero en el total cuando están las dos. Los días sin
-movimientos repiten el último saldo.
+cada cuenta y suma cero en el total cuando están las dos. Los movimientos se
+agrupan por día calendario real y cada uno cambia la serie en su fecha. Los días
+sin movimientos repiten el último saldo. Un rango válido sin movimientos
+devuelve `200` con una serie densa y saldo plano igual al saldo inicial.
 
 ```json
 {
@@ -1281,20 +1291,21 @@ Tras revisar de nuevo el código:
 ## 8. Pruebas
 
 - **Rutas en JVM**: `webui/src/test/java/org/totschnig/webui/api/ApiRoutesTest.kt`
-  con un `WebApiDataSource` fake y Ktor `testApplication`. 89 tests cubren
+  con un `WebApiDataSource` fake y Ktor `testApplication`. 96 tests cubren
   routing, validación, `201/204/404/409/422`, JSON, body malformado, los
   endpoints de transferencias/divididas, el CRUD y las asignaciones de
-  presupuestos, los informes con drill-down, la serie de saldos y las
-  inversiones, carteras y operaciones, los datos de la app y las preferencias
-  de la web (documento vacío, fusión parcial, `422` con `fields` y campos
-  desconocidos). `BalanceMathTest` añade 12 pruebas del plegado puro: días sin
-  movimientos, la reconciliación del último punto (con el total acumulado y con
-  el saldo actual del proveedor), los puntos mensuales al cierre de mes y los
-  semanales en domingo, la granularidad `auto` y su fallback a `auto`, la
-  transferencia que suma cero en el total, los tipos heredados, el coste
-  desconocido sin operaciones y la suma de series en la misma divisa.
+  presupuestos, los informes con drill-down, la serie de saldos, los conteos de
+  operaciones por lado y las inversiones, carteras y operaciones, los datos de
+  la app y las preferencias de la web (documento vacío, fusión parcial, `422`
+  con `fields` y campos desconocidos). `BalanceMathTest` añade 15 pruebas del
+  plegado puro: días sin movimientos, un rango vacío plano, movimientos en
+  varios días del mes, la reconciliación del último punto (con el total
+  acumulado y con el saldo actual del proveedor), los puntos mensuales al
+  cierre de mes y los semanales en domingo, la granularidad `auto` y su fallback
+  a `auto`, la transferencia que suma cero en el total, los tipos heredados, el
+  coste desconocido sin operaciones y la suma de series en la misma divisa.
   `BreakdownSelectionTest` (4), `CategoryBranchTest` (7), `LoginThrottleTest`
-  (5) y `SessionStoreTest` (4) completan las 121 pruebas de la suite.
+  (5) y `SessionStoreTest` (4) completan las 131 pruebas de la suite.
   Comando: `docker compose run --rm android-build :webui:testDebugUnitTest`.
 - **Capa Android**: `AndroidWebApiDataSource` y el `ContentProvider` se validan
   en el móvil o con tests instrumentados; los mapeadores puros pueden probarse

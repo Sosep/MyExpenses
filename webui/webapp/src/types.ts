@@ -325,6 +325,10 @@ export interface ReportSummary {
   expensesMinor: number
   netMinor: number
   count: number
+  /** Whole operations matching the Spending side of Flows. */
+  expenseCount: number
+  /** Whole operations matching the Income side of Flows. */
+  incomeCount: number
   /** Positive amounts on expense categories; nets the expense KPI. */
   returnsMinor: number
 }

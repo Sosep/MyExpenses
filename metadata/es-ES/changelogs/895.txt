@@ -1,0 +1,4 @@
+• App web: el histórico de saldos sigue cada movimiento en su fecha real y maneja rangos vacíos
+• App web: los informes comparten el filtro de periodo con presupuestos y los conteos de flujos siguen el filtro activo
+• App web: los filtros de transacciones en móvil ya no desbordan y los drill-down de informes se cierran con Escape
+• App web: localizados periodos, fechas, tipos de cuenta y etiquetas pendientes en informes

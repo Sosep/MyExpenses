@@ -1,4 +1,5 @@
 import { getBudgetProgress, getBudgets } from '../../api'
+import { budgetPeriodLabel } from '../../budgetUi'
 import type { Budget, BudgetCriteria, BudgetProgress } from '../../types'
 
 export interface BudgetWithProgress {
@@ -22,11 +23,13 @@ export interface BudgetSummary {
 export function budgetSummary(entries: BudgetWithProgress[]): BudgetSummary | null {
   if (entries.length === 0) return null
   const currency = entries[0].progress.currency
-  const periodDescription = entries[0].progress.periodDescription
+  const periodDescription = budgetPeriodLabel(entries[0].progress)
+  const periodKey = (progress: BudgetProgress) =>
+    `${progress.grouping}|${progress.periodYear}|${progress.periodSecond}|${progress.periodStart}|${progress.periodEnd}`
   const comparable = entries.every(
     (entry) =>
       entry.progress.currency === currency &&
-      entry.progress.periodDescription === periodDescription,
+      periodKey(entry.progress) === periodKey(entries[0].progress),
   )
   if (!comparable) return null
   return entries.reduce(

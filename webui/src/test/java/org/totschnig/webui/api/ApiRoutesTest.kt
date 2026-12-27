@@ -1006,6 +1006,17 @@ class ApiRoutesTest {
     }
 
     @Test
+    fun `summary carries the operation count of each flow side`() = testApplication {
+        installRoutes(FakeDataSource())
+        val body = client.get(
+            "/api/v1/reports/summary?accountId=1&from=2026-11-01&to=2026-11-30"
+        ).bodyAsText()
+        assertTrue(body.contains("\"count\":12"))
+        assertTrue(body.contains("\"expenseCount\":10"))
+        assertTrue(body.contains("\"incomeCount\":2"))
+    }
+
+    @Test
     fun `balance series validates its parameters`() = testApplication {
         installRoutes(FakeDataSource())
         val missing = client.get("/api/v1/reports/balance-series?from=2026-11-01")
@@ -1412,6 +1423,8 @@ private class FakeDataSource : WebApiDataSource {
             expensesMinor = -180000,
             netMinor = 120000,
             count = 12,
+            expenseCount = 10,
+            incomeCount = 2,
             returnsMinor = 5000
         )
     }

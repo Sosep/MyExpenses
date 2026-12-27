@@ -63,6 +63,9 @@ export class ApiError extends Error {
  */
 export function describeError(error: unknown, fallback?: string): string {
   if (error instanceof ApiError) {
+    if (error.status >= 500) {
+      return t`The phone could not complete the request.`
+    }
     switch (error.code) {
       case 'network_error':
         return t`Can't reach the phone. Check that My Expenses is open and on the same network.`
@@ -95,9 +98,7 @@ export function describeError(error: unknown, fallback?: string): string {
       case 'unknown_asset':
         return t`The asset is not registered on the phone. Add it in App data first.`
       case 'http_error':
-        return error.status >= 500
-          ? t`The phone could not complete the request.`
-          : (fallback ?? error.message)
+        return fallback ?? error.message
       default:
         return error.message
     }

@@ -592,6 +592,7 @@ internal fun Repository.queryReportSummary(
         flowCriteria,
         flowCriteriaArgs
     )
+    val expenseCategories = expenseCategoryIds(queryCategories())
     return ReportSummaryDto(
         accountId = accountId ?: 0,
         from = from.toString(),
@@ -602,8 +603,67 @@ internal fun Repository.queryReportSummary(
         expensesMinor = expenses,
         netMinor = income + expenses,
         count = count,
+        expenseCount = querySummaryOperationCount(
+            accountId,
+            from,
+            to,
+            "expense",
+            filters,
+            uri,
+            alias,
+            expenseCategories
+        ),
+        incomeCount = querySummaryOperationCount(
+            accountId,
+            from,
+            to,
+            "income",
+            filters,
+            uri,
+            alias,
+            expenseCategories
+        ),
         returnsMinor = returns
     )
+}
+
+private fun Repository.querySummaryOperationCount(
+    accountId: Long?,
+    from: LocalDate,
+    to: LocalDate,
+    type: String,
+    filters: TransactionQueryFilters,
+    uri: Uri,
+    alias: String,
+    expenseCategories: Set<Long>
+): Long {
+    val (sideSelection, sideArgs) = reportSelection(
+        accountId,
+        from,
+        to,
+        type,
+        wholeTransactions = false,
+        alias = alias,
+        expenseCategories = expenseCategories
+    )
+    val (sideCriteria, sideCriteriaArgs) =
+        summaryCriteriaClause(filters, alias, wholeTransactions = false)
+    val combinedSelection = listOfNotNull(
+        sideSelection,
+        partsOnlyClause(alias),
+        sideCriteria.takeIf { it.isNotEmpty() }
+    ).joinToString(" AND ")
+    val combinedArgs: Array<String>? =
+        ((sideArgs?.toList() ?: emptyList()) + sideCriteriaArgs)
+            .takeIf { it.isNotEmpty() }?.toTypedArray()
+    val operationId = "COALESCE($alias.$KEY_PARENTID, $alias.$KEY_ROWID)"
+    return contentResolver.query(
+        uri,
+        arrayOf("count(DISTINCT $operationId)"),
+        combinedSelection,
+        combinedArgs,
+        null
+    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L } ?: 0L
 }
 
 private fun Repository.querySummaryReturns(
@@ -750,64 +810,9 @@ internal fun Repository.queryBalanceSeries(
     val toEpoch = to.plusDays(1).atStartOfDay(zone).toEpochSecond()
     val base = "$KEY_ACCOUNTID IN (${ids.joinToString(",")}) AND $KEY_PARENTID IS NULL " +
         "AND $KEY_CR_STATUS != '${CrStatus.VOID.name}' AND $KEY_STATUS != $STATUS_ARCHIVED"
-
-    val prior = mutableMapOf<Long, Long>()
-    contentResolver.query(
-        TransactionProvider.EXTENDED_URI,
-        arrayOf(KEY_ACCOUNTID, "sum($KEY_AMOUNT)"),
-        "$base AND $KEY_DATE < ?",
-        arrayOf(fromEpoch.toString()),
-        "$KEY_ACCOUNTID"
-    )?.use { cursor ->
-        while (cursor.moveToNext()) {
-            prior[cursor.getLong(0)] = cursor.getLong(1)
-        }
-    }
-
-    val firstDates = mutableMapOf<Long, String>()
-    contentResolver.query(
-        TransactionProvider.EXTENDED_URI,
-        arrayOf(KEY_ACCOUNTID, "min($KEY_DATE)"),
-        base,
-        null,
-        "$KEY_ACCOUNTID"
-    )?.use { cursor ->
-        while (cursor.moveToNext()) {
-            firstDates[cursor.getLong(0)] =
-                Instant.ofEpochSecond(cursor.getLong(1)).atZone(zone).toLocalDate().toString()
-        }
-    }
-
-    val daysByAccount = mutableMapOf<Long, MutableList<BalanceDay>>()
-    val incomeByAccount = mutableMapOf<Long, Long>()
-    val expenseByAccount = mutableMapOf<Long, Long>()
-    contentResolver.query(
-        TransactionProvider.EXTENDED_URI,
-        arrayOf(
-            KEY_ACCOUNTID,
-            "strftime('%Y-%m-%d', $KEY_DATE, 'unixepoch', 'localtime') AS day",
-            "sum($KEY_AMOUNT)",
-            "sum(CASE WHEN $KEY_TRANSFER_ACCOUNT IS NULL AND $KEY_AMOUNT > 0 " +
-                "THEN $KEY_AMOUNT ELSE 0 END)",
-            "sum(CASE WHEN $KEY_TRANSFER_ACCOUNT IS NULL AND $KEY_AMOUNT < 0 " +
-                "THEN $KEY_AMOUNT ELSE 0 END)"
-        ),
-        "$base AND $KEY_DATE >= ? AND $KEY_DATE < ?",
-        arrayOf(fromEpoch.toString(), toEpoch.toString()),
-        "$KEY_ACCOUNTID, day"
-    )?.use { cursor ->
-        while (cursor.moveToNext()) {
-            val accountId = cursor.getLong(0)
-            val date = LocalDate.parse(cursor.getString(1))
-            val amount = cursor.getLong(2)
-            val income = cursor.getLong(3)
-            val expense = cursor.getLong(4)
-            daysByAccount.getOrPut(accountId) { mutableListOf() }
-                .add(BalanceDay(date, amount, income, expense))
-            incomeByAccount[accountId] = (incomeByAccount[accountId] ?: 0L) + income
-            expenseByAccount[accountId] = (expenseByAccount[accountId] ?: 0L) + expense
-        }
-    }
+    val prior = queryPriorBalances(base, fromEpoch)
+    val firstDates = queryFirstBalanceDates(base, zone)
+    val daily = queryDailyBalanceRows(base, fromEpoch, toEpoch)
 
     val series = accounts.map { account ->
         val start = account.openingBalanceMinor + (prior[account.id] ?: 0L)
@@ -819,11 +824,11 @@ internal fun Repository.queryBalanceSeries(
             fractionDigits = account.fractionDigits,
             startBalanceMinor = start,
             firstTransactionDate = firstDates[account.id],
-            periodIncomeMinor = incomeByAccount[account.id] ?: 0L,
-            periodExpensesMinor = expenseByAccount[account.id] ?: 0L,
+            periodIncomeMinor = daily.incomeByAccount[account.id] ?: 0L,
+            periodExpensesMinor = daily.expenseByAccount[account.id] ?: 0L,
             series = foldBalanceSeries(
                 start,
-                daysByAccount[account.id] ?: emptyList(),
+                daily.daysByAccount[account.id] ?: emptyList(),
                 from,
                 to,
                 granularity
@@ -859,6 +864,90 @@ internal fun Repository.queryBalanceSeries(
         accounts = series,
         totals = totals
     )
+}
+
+private fun groupedExtendedUri(groupBy: String): Uri = TransactionProvider.EXTENDED_URI.buildUpon()
+    .appendQueryParameter(QUERY_PARAMETER_GROUP_BY, groupBy)
+    .build()
+
+private fun Repository.queryPriorBalances(base: String, fromEpoch: Long): Map<Long, Long> {
+    val prior = mutableMapOf<Long, Long>()
+    contentResolver.query(
+        groupedExtendedUri(KEY_ACCOUNTID),
+        arrayOf(KEY_ACCOUNTID, "sum($KEY_AMOUNT)"),
+        "$base AND $KEY_DATE < ?",
+        arrayOf(fromEpoch.toString()),
+        null
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            prior[cursor.getLong(0)] = cursor.getLong(1)
+        }
+    }
+    return prior
+}
+
+private fun Repository.queryFirstBalanceDates(base: String, zone: ZoneId): Map<Long, String> {
+    val firstDates = mutableMapOf<Long, String>()
+    contentResolver.query(
+        groupedExtendedUri(KEY_ACCOUNTID),
+        arrayOf(KEY_ACCOUNTID, "min($KEY_DATE)"),
+        base,
+        null,
+        null
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            if (!cursor.isNull(1)) {
+                firstDates[cursor.getLong(0)] =
+                    Instant.ofEpochSecond(cursor.getLong(1)).atZone(zone).toLocalDate().toString()
+            }
+        }
+    }
+    return firstDates
+}
+
+private data class DailyBalanceRows(
+    val daysByAccount: Map<Long, List<BalanceDay>>,
+    val incomeByAccount: Map<Long, Long>,
+    val expenseByAccount: Map<Long, Long>
+)
+
+private fun Repository.queryDailyBalanceRows(
+    base: String,
+    fromEpoch: Long,
+    toEpoch: Long
+): DailyBalanceRows {
+    val daysByAccount = mutableMapOf<Long, MutableList<BalanceDay>>()
+    val incomeByAccount = mutableMapOf<Long, Long>()
+    val expenseByAccount = mutableMapOf<Long, Long>()
+    contentResolver.query(
+        groupedExtendedUri("$KEY_ACCOUNTID, day"),
+        arrayOf(
+            KEY_ACCOUNTID,
+            "strftime('%Y-%m-%d', $KEY_DATE, 'unixepoch', 'localtime') AS day",
+            "sum($KEY_AMOUNT)",
+            "sum(CASE WHEN $KEY_TRANSFER_ACCOUNT IS NULL AND $KEY_AMOUNT > 0 " +
+                "THEN $KEY_AMOUNT ELSE 0 END)",
+            "sum(CASE WHEN $KEY_TRANSFER_ACCOUNT IS NULL AND $KEY_AMOUNT < 0 " +
+                "THEN $KEY_AMOUNT ELSE 0 END)"
+        ),
+        "$base AND $KEY_DATE >= ? AND $KEY_DATE < ?",
+        arrayOf(fromEpoch.toString(), toEpoch.toString()),
+        null
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            if (cursor.isNull(1)) continue
+            val accountId = cursor.getLong(0)
+            val date = LocalDate.parse(cursor.getString(1))
+            val amount = cursor.getLong(2)
+            val income = cursor.getLong(3)
+            val expense = cursor.getLong(4)
+            daysByAccount.getOrPut(accountId) { mutableListOf() }
+                .add(BalanceDay(date, amount, income, expense))
+            incomeByAccount[accountId] = (incomeByAccount[accountId] ?: 0L) + income
+            expenseByAccount[accountId] = (expenseByAccount[accountId] ?: 0L) + expense
+        }
+    }
+    return DailyBalanceRows(daysByAccount, incomeByAccount, expenseByAccount)
 }
 
 private data class PricePoint(val value: Double, val date: String)
@@ -1214,6 +1303,10 @@ private data class BreakdownGrouping(
 private fun breakdownGrouping(by: String, amountColumn: String): BreakdownGrouping {
     val total = "sum($amountColumn) AS amount_minor"
     val count = "count(*) AS transaction_count"
+    // The category rows are split parts, but the visible count is whole
+    // operations: a split counts once in each group it touches, never once per part.
+    val operationCount = "count(DISTINCT CASE WHEN $KEY_PARENTID IS NOT NULL " +
+        "THEN $KEY_PARENTID ELSE $KEY_ROWID END) AS transaction_count"
     return when (by) {
         "category" -> BreakdownGrouping(
             arrayOf(
@@ -1221,7 +1314,7 @@ private fun breakdownGrouping(by: String, amountColumn: String): BreakdownGroupi
                 "CASE WHEN $KEY_CATID IS NULL OR $KEY_CATID <= 0 THEN 'No category' " +
                     "ELSE coalesce($KEY_PATH, 'Category ' || $KEY_CATID) END AS group_label",
                 total,
-                count
+                operationCount
             ),
             "$KEY_CATID, $KEY_PATH"
         )

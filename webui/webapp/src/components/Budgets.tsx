@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro'
 import type { Account, Budget, BudgetProgress } from '../types'
 import { describeError, getBudgetProgress, getBudgets } from '../api'
 import { readBudgetMonth, rememberBudgetMonth } from '../preferences'
-import { budgetState, daysLeft, groupingLabel, progressRatio } from '../budgetUi'
+import { budgetPeriodLabel, budgetState, daysLeft, groupingLabel, progressRatio } from '../budgetUi'
 import { addMonths, currentMonth, formatMonthKey, formatPercent } from '../format'
 import { Money, useMoney } from '../privacy'
 import { useAsync } from '../hooks'
@@ -71,10 +71,13 @@ export function Budgets({
   const summary = useMemo(() => {
     if (items.length === 0) return null
     const currency = items[0].progress.currency
-    const period = items[0].progress.periodDescription
+    const period = budgetPeriodLabel(items[0].progress)
+    const periodKey = (progress: BudgetProgress) =>
+      `${progress.grouping}|${progress.periodYear}|${progress.periodSecond}|${progress.periodStart}|${progress.periodEnd}`
     const comparable = items.every(
       (entry) =>
-        entry.progress.currency === currency && entry.progress.periodDescription === period,
+        entry.progress.currency === currency &&
+        periodKey(entry.progress) === periodKey(items[0].progress),
     )
     if (!comparable) return null
     return items.reduce(
@@ -247,7 +250,7 @@ export function Budgets({
                     {over ? <span className="budget-chip over">{t`Over`}</span> : null}
                   </header>
 
-                  <div className="budget-period">{progress.periodDescription}</div>
+                  <div className="budget-period">{budgetPeriodLabel(progress)}</div>
 
                   <div className="budget-figures">
                     <span>

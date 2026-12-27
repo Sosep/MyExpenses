@@ -34,6 +34,7 @@ import {
   updatePrice,
   updateTag,
 } from '../api'
+import { accountTypeLabel } from '../accountUi'
 import {
   accountTypeNames,
   branchIds,
@@ -666,7 +667,7 @@ function MethodEditor({
             <input
               type="checkbox"
               checked={selectedTypes.includes(String(entry.id))}
-              aria-label={entry.name}
+              aria-label={accountTypeLabel(entry.name)}
               onChange={(event) =>
                 setSelectedTypes((current) =>
                   event.target.checked
@@ -675,7 +676,7 @@ function MethodEditor({
                 )
               }
             />
-            <span>{entry.name}</span>
+            <span>{accountTypeLabel(entry.name)}</span>
           </label>
         ))}
       </div>

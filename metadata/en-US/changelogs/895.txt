@@ -1,0 +1,4 @@
+• Web app: balance history follows each movement on its real date and handles empty ranges
+• Web app: reports share the period filter with budgets and flow counts match the active filter
+• Web app: mobile transaction filters no longer overflow and report drill-downs close with Escape
+• Web app: budget periods, dates, account types and remaining report labels are localized

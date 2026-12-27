@@ -1,4 +1,26 @@
+import { t } from '@lingui/core/macro'
 import type { Account } from './types'
+
+/** Localized label for the raw account type name used by the API. */
+export function accountTypeLabel(name: string): string {
+  switch (name) {
+    case 'CASH':
+      return t`Cash`
+    case 'BANK':
+      return t`Bank account`
+    case 'CCARD':
+      return t`Credit card`
+    case 'INVST':
+    case 'INVESTMENT':
+      return t`Investment`
+    case 'ASSET':
+      return t`Asset`
+    case 'LIABILITY':
+      return t`Liability`
+    default:
+      return name
+  }
+}
 
 export type AccountKind = 'account' | 'portfolio'
 

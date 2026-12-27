@@ -420,6 +420,7 @@ msgstr "An account"
 msgid "App data"
 msgstr "App data"
 
+#: src/accountUi.ts
 #: src/components/AppData.tsx
 #: src/components/Dashboard.tsx
 #: src/components/TradeEditor.tsx
@@ -450,11 +451,16 @@ msgstr "Assets and debts"
 msgid "Assigned"
 msgstr "Assigned"
 
+#. placeholder {0}: formatDateRange( entry.periodStart, entry.periodEnd, )
+#: src/components/reports/BudgetsTab.tsx
+msgid "Assigned against spending by category · {0}"
+msgstr "Assigned against spending by category · {0}"
+
 #. placeholder {0}: entry.periodStart
 #. placeholder {1}: entry.periodEnd
 #: src/components/reports/BudgetsTab.tsx
-msgid "Assigned against spending by category · {0} – {1}"
-msgstr "Assigned against spending by category · {0} – {1}"
+#~ msgid "Assigned against spending by category · {0} – {1}"
+#~ msgstr "Assigned against spending by category · {0} – {1}"
 
 #: src/components/reports/BudgetsTab.tsx
 msgid "Assigned against spending, month by month."
@@ -488,6 +494,10 @@ msgstr "Balance divided by income"
 #: src/components/TransactionEditor.tsx
 msgid "Balanced"
 msgstr "Balanced"
+
+#: src/accountUi.ts
+msgid "Bank account"
+msgstr "Bank account"
 
 #: src/components/reports/InvestmentsTab.tsx
 msgid "Below the purchase cost"
@@ -622,6 +632,7 @@ msgstr "Cancel"
 msgid "Carried over from an earlier period"
 msgstr "Carried over from an earlier period"
 
+#: src/accountUi.ts
 #: src/components/Dashboard.tsx
 #: src/components/reports/InvestmentsTab.tsx
 msgid "Cash"
@@ -961,6 +972,10 @@ msgstr "Create a portfolio in the app and its products will appear here."
 #: src/App.tsx
 msgid "Create an account in the Android app and reload this page."
 msgstr "Create an account in the Android app and reload this page."
+
+#: src/accountUi.ts
+msgid "Credit card"
+msgstr "Credit card"
 
 #: src/components/AppData.tsx
 msgid "Crypto"
@@ -1589,6 +1604,10 @@ msgstr "Income minus expenses"
 msgid "Income, spending and budgets month by month."
 msgstr "Income, spending and budgets month by month."
 
+#: src/accountUi.ts
+msgid "Investment"
+msgstr "Investment"
+
 #: src/components/reports/InvestmentsTab.tsx
 #: src/components/reports/ReportsSection.tsx
 msgid "Investments"
@@ -1642,6 +1661,10 @@ msgstr "Last year"
 #: src/components/Login.tsx
 msgid "Leave the password empty if you have not set one."
 msgstr "Leave the password empty if you have not set one."
+
+#: src/accountUi.ts
+msgid "Liability"
+msgstr "Liability"
 
 #: src/components/reports/BudgetsTab.tsx
 msgid "Limit"
@@ -1930,11 +1953,14 @@ msgid "No budgets yet"
 msgstr "No budgets yet"
 
 #: src/components/reports/BudgetsTab.tsx
+#: src/components/reports/FlowsTab.tsx
+#: src/components/reports/shared.tsx
 #: src/components/TransactionEditor.tsx
 #: src/components/Transactions.tsx
 msgid "No category"
 msgstr "No category"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/reports/shared.tsx
 msgid "No change vs the previous period"
 msgstr "No change vs the previous period"
@@ -1977,9 +2003,19 @@ msgstr "No manual valuation yet · {0}"
 msgid "No matches"
 msgstr "No matches"
 
+#: src/components/reports/FlowsTab.tsx
+#: src/components/reports/shared.tsx
+msgid "No method"
+msgstr "No method"
+
 #: src/components/Trades.tsx
 msgid "No operations yet"
 msgstr "No operations yet"
+
+#: src/components/reports/FlowsTab.tsx
+#: src/components/reports/shared.tsx
+msgid "No payee"
+msgstr "No payee"
 
 #: src/components/reports/InvestmentsTab.tsx
 msgid "No portfolios"
@@ -1989,6 +2025,7 @@ msgstr "No portfolios"
 msgid "No portfolios yet"
 msgstr "No portfolios yet"
 
+#: src/components/reports/FlowsTab.tsx
 #: src/components/reports/shared.tsx
 msgid "No previous period to compare"
 msgstr "No previous period to compare"
@@ -2004,6 +2041,11 @@ msgstr "No prices entered for this product yet."
 #: src/components/AppData.tsx
 msgid "No prices yet"
 msgstr "No prices yet"
+
+#: src/components/reports/FlowsTab.tsx
+#: src/components/reports/shared.tsx
+msgid "No tag"
+msgstr "No tag"
 
 #. placeholder {0}: formatMonthKey(month)
 #: src/components/Transactions.tsx
