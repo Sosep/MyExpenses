@@ -153,6 +153,7 @@ enum class PrefKey(internal val resId: Int, internal val _key: String?) {
     MLKIT_SCRIPT(R.string.pref_mlkit_script_key),
     GROUP_HEADER(R.string.pref_group_header_show_details_key),
     UI_WEB(R.string.pref_web_ui_key),
+    UI_WEB_COPY_URL(R.string.pref_web_ui_copy_url_key),
     DATES_ARE_LINKED("dates_are_linked"),
     VOTE_REMINDER_LAST_CHECK("vote_reminder_last_check"),
     SAVE_TO_SYNC_BACKEND_CHECKED("save_to_sync_backend_checked"),

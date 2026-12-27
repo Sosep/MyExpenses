@@ -808,6 +808,9 @@
     <!-- Title of a menu item and a dialogue that allow to adjust the current balance. User can enter the new balance, and transaction form is opened with the amount prefiled to the difference between old and new balance  -->
     <string name="new_balance">New balance</string>
     <string name="title_webui">Web User Interface</string>
+    <string name="webui_copy_url">Copy URL</string>
+    <string name="webui_copy_url_summary">Copies the link to the clipboard</string>
+    <string name="webui_copy_url_unavailable">No active network address to copy</string>
     <string name="single_feature_info">Alternatively you can buy unlimited access to only this feature.</string>
     <!-- This refers to a plan that recurs every last day of the month. It is shown next to a checkbox allowing user to select this type of recurrence. -->
     <string name="recurrence_last_day_of_month">Last day</string>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="versions">
+        <item>896;4.1.8</item>
         <item>895;4.1.7</item>
         <item>894;4.1.6</item>
         <item>893;4.1.5;</item>
@@ -164,6 +165,9 @@
     </string-array>
     <string-array name="whats_new_415">
         <item>Internal QA build, no functional changes</item>
+    </string-array>
+    <string-array name="whats_new_418">
+        <item>Web User Interface: when the server is running, a new Copy URL row copies the full link to the clipboard</item>
     </string-array>
     <string-array name="whats_new_417">
         <item>Web app: balance history follows each movement on its real date and handles empty ranges</item>

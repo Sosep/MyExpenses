@@ -150,6 +150,10 @@ Read this before changing code. Detailed sources:
   Wrong passwords are throttled (5 per client in 60 s → `429` with
   `Retry-After`), responses are gzipped, `nosniff`/`Referrer-Policy`/CSP are
   sent, and amounts are capped at 10^12 minor units.
+- Web UI server settings: when the server is running, a `Copy URL` row appears
+  between `Start/Stop` and the password and copies the full `http(s)://IP:port`
+  address to the clipboard; `Start/Stop` keeps starting and stopping the
+  server, and the notification keeps its `Stop` action.
 - PWA: `manifest.webmanifest`, PNG icons and `sw.js` cache the `/app` shell; the
   API is network-only, so the app still needs the phone for data. The SPA shows
   offline and update banners.

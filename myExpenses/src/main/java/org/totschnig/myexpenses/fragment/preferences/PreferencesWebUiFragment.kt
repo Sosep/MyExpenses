@@ -19,6 +19,9 @@ import org.totschnig.myexpenses.util.safeMessage
 import org.totschnig.myexpenses.util.safeMessageWithClassName
 import org.totschnig.myexpenses.viewmodel.WebUiViewModel
 
+internal fun copyableWebUiUrl(address: String?): String? =
+    address?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+
 @Keep
 class PreferencesWebUiFragment : BasePreferenceFragment() {
 
@@ -27,6 +30,7 @@ class PreferencesWebUiFragment : BasePreferenceFragment() {
     private val webUiViewModel: WebUiViewModel by viewModels()
 
     private var serverIsRunning = false
+    private var serverAddress: String? = null
 
     override val helpExtra: CharSequence?
         get() = requirePreference<Preference>(PrefKey.UI_WEB).summary
@@ -37,13 +41,21 @@ class PreferencesWebUiFragment : BasePreferenceFragment() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 webUiViewModel.serviceState.collect { result ->
                     with(requirePreference<Preference>(PrefKey.UI_WEB)) {
-                        result.onSuccess { serverAddress ->
-                            summary = serverAddress
-                            title = getString(if(serverAddress == null) R.string.start else R.string.stop)
-                            serverIsRunning = serverAddress != null
+                        result.onSuccess { address ->
+                            serverAddress = address
+                            summary = address
+                            title = getString(
+                                if (address == null) R.string.start else R.string.stop
+                            )
+                            serverIsRunning = address != null
+                            requirePreference<Preference>(PrefKey.UI_WEB_COPY_URL).isVisible =
+                                address != null
                         }.onFailure {
                             serverIsRunning = false
+                            serverAddress = null
                             title = getString(R.string.start)
+                            requirePreference<Preference>(PrefKey.UI_WEB_COPY_URL).isVisible =
+                                false
                             preferenceActivity.showSnackBar(it.safeMessage)
                         }
                     }
@@ -66,36 +78,56 @@ class PreferencesWebUiFragment : BasePreferenceFragment() {
         }
     }
 
-    override fun onPreferenceTreeClick(preference: Preference)= when {
+    override fun onPreferenceTreeClick(preference: Preference) = when {
         super.onPreferenceTreeClick(preference) -> true
+
         matches(preference, PrefKey.UI_WEB) -> {
             if (serverIsRunning) {
                 preferenceActivity.baseViewModel.toggleWebUi(false)
                 preferenceActivity.resultCode = BaseActivity.RESULT_INVALIDATE_OPTIONS_MENU
             } else {
                 val prefKey = "wifi_not_connected_warning_shown"
-                if (!(isConnectedWifi(requireContext()) || prefHandler.getBoolean(prefKey, false))) {
-                    ConfirmationDialogFragment.newInstance(Bundle().apply {
+                val showWarning = !isConnectedWifi(requireContext()) &&
+                    !prefHandler.getBoolean(prefKey, false)
+                if (showWarning) {
+                    val args = Bundle().apply {
                         putInt(
                             ConfirmationDialogFragment.KEY_TITLE,
                             R.string.title_webui
                         )
                         putString(
                             ConfirmationDialogFragment.KEY_MESSAGE,
-                            TextUtils.concatResStrings(requireContext(), R.string.wifi_not_connected, R.string.continue_confirmation)
+                            TextUtils.concatResStrings(
+                                requireContext(),
+                                R.string.wifi_not_connected,
+                                R.string.continue_confirmation
+                            )
                         )
                         putInt(
                             ConfirmationDialogFragment.KEY_COMMAND_POSITIVE,
                             R.id.WEB_UI_COMMAND
                         )
                         putString(ConfirmationDialogFragment.KEY_PREFKEY, prefKey)
-                    }).show(parentFragmentManager, "NO_WIFI")
+                    }
+                    ConfirmationDialogFragment.newInstance(args)
+                        .show(parentFragmentManager, "NO_WIFI")
                 } else {
                     preferenceActivity.onStartWebUi()
                 }
             }
             true
         }
+
+        matches(preference, PrefKey.UI_WEB_COPY_URL) -> {
+            val copyable = copyableWebUiUrl(serverAddress)
+            if (copyable != null) {
+                preferenceActivity.copyToClipboard(copyable)
+            } else {
+                preferenceActivity.showSnackBar(R.string.webui_copy_url_unavailable)
+            }
+            true
+        }
+
         else -> false
     }
 

@@ -1,0 +1,1 @@
+• Interfaz de usuario web: con el servidor activo, una nueva fila Copiar URL copia el enlace completo al portapapeles
