@@ -1,0 +1,2 @@
+• Web app: los presupuestos muestran una vista por rango (semana actual o fechas) y abren todas sus transacciones filtradas
+• Web app: se pueden escribir beneficiarios nuevos en los editores y se crean al guardar

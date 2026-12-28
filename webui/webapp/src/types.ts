@@ -300,6 +300,8 @@ export interface BudgetBreakdown {
   periodEnd: string
   totalAllocatedMinor: number
   totalSpentMinor: number
+  /** Whole operations matching the budget's filter in the period or range. */
+  operationCount: number
   categories: BudgetBreakdownCategory[]
 }
 

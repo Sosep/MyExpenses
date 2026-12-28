@@ -80,16 +80,20 @@ export interface BudgetDrilldown {
   accountId: number
   from: string
   to: string
-  /** The clicked row; `<= 0` is the uncategorized one. */
-  categoryId: number
+  /**
+   * The clicked row; `<= 0` is the uncategorized one and `null` means the whole
+   * budget filter (every category of the filter and the other criteria).
+   */
+  categoryId: number | null
   criteria: BudgetCriteria | null
 }
 
 /**
- * The transactions link behind a breakdown row: the budget's own account, its
- * period, the clicked branch and the criteria the list can express. The API
- * expands the category to its subtree, so the row and the list add up to the
- * same figure.
+ * The transactions link behind a breakdown row (or behind the whole filter):
+ * the budget's own account, its period or range, the clicked branch and the
+ * criteria the list can express. The API expands the category to its subtree,
+ * so the row and the list add up to the same figure; the whole-filter link
+ * sends every category of the filter instead of a clicked row.
  */
 export function budgetDrilldownSearch(drilldown: BudgetDrilldown): string {
   const params = new URLSearchParams()
@@ -99,7 +103,11 @@ export function budgetDrilldownSearch(drilldown: BudgetDrilldown): string {
   params.set('from', drilldown.from)
   params.set('to', drilldown.to)
   params.set('accountId', String(drilldown.accountId))
-  if (drilldown.categoryId <= 0) {
+  if (drilldown.categoryId === null) {
+    for (const id of drilldown.criteria?.categoryIds ?? []) {
+      params.append('categoryId', String(id))
+    }
+  } else if (drilldown.categoryId <= 0) {
     params.set('uncategorized', 'true')
   } else {
     params.set('categoryId', String(drilldown.categoryId))
@@ -112,4 +120,17 @@ export function budgetDrilldownSearch(drilldown: BudgetDrilldown): string {
     for (const status of criteria.statuses) params.append('status', status)
   }
   return `?${params.toString()}`
+}
+
+/** Monday to Sunday (ISO) of the week that contains [today]. */
+export function currentWeekRange(today: Date = new Date()): { from: string; to: string } {
+  const isoOf = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+      date.getDate(),
+    ).padStart(2, '0')}`
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  return { from: isoOf(monday), to: isoOf(sunday) }
 }

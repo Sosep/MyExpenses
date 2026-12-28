@@ -16,12 +16,16 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.StateFlow
+import org.totschnig.myexpenses.db2.BudgetDuration
+import org.totschnig.myexpenses.db2.BudgetPeriod
 import org.totschnig.myexpenses.db2.Repository
 import org.totschnig.myexpenses.db2.RepositoryTransaction
 import org.totschnig.myexpenses.db2.budgetAllocation
 import org.totschnig.myexpenses.db2.budgetCriteria
+import org.totschnig.myexpenses.db2.budgetRangeSpent
 import org.totschnig.myexpenses.db2.categoryUsage
 import org.totschnig.myexpenses.db2.createAccount
+import org.totschnig.myexpenses.db2.createParty
 import org.totschnig.myexpenses.db2.createPaymentMethod
 import org.totschnig.myexpenses.db2.createTransaction
 import org.totschnig.myexpenses.db2.deleteAccount
@@ -31,6 +35,7 @@ import org.totschnig.myexpenses.db2.deleteCurrency
 import org.totschnig.myexpenses.db2.deleteMethod
 import org.totschnig.myexpenses.db2.deletePrice
 import org.totschnig.myexpenses.db2.entities.Transaction
+import org.totschnig.myexpenses.db2.findParty
 import org.totschnig.myexpenses.db2.getCategoryPath
 import org.totschnig.myexpenses.db2.getCurrencyUnitForAccount
 import org.totschnig.myexpenses.db2.insertCurrency
@@ -1388,20 +1393,49 @@ class AndroidWebApiDataSource(
     override suspend fun budgetBreakdown(
         id: Long,
         year: Int?,
-        second: Int?
+        second: Int?,
+        from: LocalDate?,
+        to: LocalDate?
     ): BudgetBreakdownDto? {
         val budget = repository.loadBudget(id) ?: return null
-        val progress = repository.loadBudgetProgress(
-            id,
-            if (year != null && second != null) year to second else null
-        ) ?: return null
-        val period = progress.groupInfo
-        val duration = period.duration
+        val isRange = from != null && to != null
+        val period: BudgetPeriod
+        val duration: BudgetDuration
+        val title: String
+        val currency: String
+        val allocated: Long
+        val spent: Long
+        if (isRange) {
+            // An arbitrary range is not a budget period: no allocation and no
+            // rollover apply, only the budget's filter and split rules.
+            duration = BudgetDuration(from, to)
+            period = BudgetPeriod(
+                year = null,
+                second = null,
+                duration = duration,
+                description = "${duration.start} – ${duration.end}"
+            )
+            title = budget.title
+            currency = budget.currency
+            allocated = 0
+            spent = repository.budgetRangeSpent(budget, duration.start, duration.end)
+        } else {
+            val progress = repository.loadBudgetProgress(
+                id,
+                if (year != null && second != null) year to second else null
+            ) ?: return null
+            period = progress.groupInfo
+            duration = period.duration
+            title = progress.title
+            currency = progress.currency
+            allocated = progress.allocated
+            spent = progress.spent
+        }
         val criteria = repository.budgetCriteria(id)
         val rows = repository.queryBudgetAllocations(
             budgetId = id,
-            year = period.year,
-            second = period.second,
+            year = if (isRange) null else period.year,
+            second = if (isRange) null else period.second,
             from = duration.start,
             to = duration.end,
             criteria = criteria
@@ -1436,17 +1470,17 @@ class AndroidWebApiDataSource(
                 label = row.label,
                 level = row.level,
                 parentId = row.parentId,
-                allocatedMinor = row.allocatedMinor,
+                allocatedMinor = if (isRange) 0L else row.allocatedMinor,
                 spentMinor = totals.getValue(row.categoryId),
-                rolloverPreviousMinor = row.rolloverPreviousMinor,
-                rolloverNextMinor = row.rolloverNextMinor
+                rolloverPreviousMinor = if (isRange) 0L else row.rolloverPreviousMinor,
+                rolloverNextMinor = if (isRange) 0L else row.rolloverNextMinor
             )
         }.toMutableList()
         // Spend that no category can carry (transactions without a category) or the net
         // correction for a split that the filter covers as a whole (its parent total counts in
         // the progress while the breakdown attributes its parts) gets its own bucket, in either
         // direction, so the rows always add up to the progress total.
-        val unaccounted = progress.spent - leavesSpent
+        val unaccounted = spent - leavesSpent
         if (unaccounted != 0L) {
             categories += BudgetBreakdownCategoryDto(
                 categoryId = 0,
@@ -1462,23 +1496,59 @@ class AndroidWebApiDataSource(
         return BudgetBreakdownDto(
             budgetId = budget.id,
             accountId = budget.accountId,
-            title = progress.title,
-            currency = progress.currency,
-            fractionDigits = currencyContext[progress.currency].fractionDigits,
+            title = title,
+            currency = currency,
+            fractionDigits = currencyContext[currency].fractionDigits,
             grouping = budget.grouping.name,
             periodYear = period.year,
             periodSecond = period.second,
             periodDescription = period.description,
             periodStart = duration.start.toString(),
             periodEnd = duration.end.toString(),
-            totalAllocatedMinor = progress.allocated,
-            // The progress is the authoritative budget total: with a split whose every part
-            // matches the filter it counts the split's net total, which the per category rows
-            // (attributed part by part) cannot reproduce on their own; the bucket above carries
-            // the difference.
-            totalSpentMinor = progress.spent,
+            totalAllocatedMinor = allocated,
+            // The progress (or the range sum) is the authoritative budget total:
+            // with a split whose every part matches the filter it counts the
+            // split's net total, which the per category rows (attributed part by
+            // part) cannot reproduce on their own; the bucket above carries the
+            // difference.
+            totalSpentMinor = spent,
+            operationCount = budgetOperationCount(budget, duration.start, duration.end),
             categories = categories
         )
+    }
+
+    /**
+     * Whole operations matching the budget's filter in the range, with the same
+     * query the transactions list uses so the "see the N transactions" link
+     * promises exactly the rows it opens. A filter the web cannot express counts
+     * nothing (the client hides the link then).
+     */
+    private suspend fun budgetOperationCount(
+        budget: Budget,
+        from: LocalDate,
+        to: LocalDate
+    ): Int {
+        val stored = repository.budgetCriteria(budget.id)
+        val supported = stored?.toBudgetCriteria()
+        if (stored != null && supported == null) return 0
+        val filters = supported?.let {
+            TransactionQueryFilters(
+                categoryIds = it.categoryIds,
+                payeeIds = it.payeeIds,
+                tagIds = it.tagIds,
+                methodIds = it.methodIds,
+                statuses = it.statuses
+            )
+        } ?: TransactionQueryFilters()
+        return repository.queryTransactionsPage(
+            accountId = budget.accountId,
+            from = from,
+            to = to,
+            type = null,
+            filters = filters,
+            limit = 1,
+            offset = 0
+        ).second.toInt()
     }
 
     override suspend fun budgetHistory(id: Long, months: Int): List<BudgetHistoryPointDto> {
@@ -2820,6 +2890,25 @@ class AndroidWebApiDataSource(
             null
         )
         return true
+    }
+
+    /**
+     * Finds a payee by its trimmed exact name or creates it, like the app's
+     * `requireParty`, so typing a new payee in the web editor works like in
+     * Android. Only called when the user saves the transaction.
+     */
+    override suspend fun createPayee(body: PayeeWriteDto): PayeeResolution {
+        val name = requireLabel(body.name, "name")
+        repository.findParty(name)?.let { id ->
+            return PayeeResolution(PayeeDto(id, name), created = false)
+        }
+        val party = repository.createParty(name)
+            ?: throw ApiException(
+                HttpStatusCode.InternalServerError,
+                "save_failed",
+                "Could not create the payee"
+            )
+        return PayeeResolution(PayeeDto(party.id, party.name), created = true)
     }
 
     override suspend fun currencies(): List<CurrencyDto> {

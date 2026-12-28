@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="versions">
+        <item>897;4.1.9</item>
         <item>896;4.1.8</item>
         <item>895;4.1.7</item>
         <item>894;4.1.6</item>
@@ -165,6 +166,10 @@
     </string-array>
     <string-array name="whats_new_415">
         <item>Internal QA build, no functional changes</item>
+    </string-array>
+    <string-array name="whats_new_419">
+        <item>Web app: budgets show a range view (current week or custom dates) and open all their filtered transactions</item>
+        <item>Web app: new payees can be typed in the transaction editors and are created when saving</item>
     </string-array>
     <string-array name="whats_new_418">
         <item>Web User Interface: when the server is running, a new Copy URL row copies the full link to the clipboard</item>

@@ -19,6 +19,13 @@ interface WebApiDataSource {
     suspend fun deleteAccount(id: Long): Boolean
     fun categories(): List<CategoryDto>
     fun payees(): List<PayeeDto>
+
+    /**
+     * Finds a payee by its trimmed exact name or creates it, like the app's
+     * `requireParty`. Returns whether a new payee was created.
+     */
+    suspend fun createPayee(body: PayeeWriteDto): PayeeResolution
+
     fun tags(): List<TagDto>
     fun methods(): List<MethodDto>
     fun transactionPage(
@@ -94,7 +101,13 @@ interface WebApiDataSource {
     suspend fun budgets(): List<BudgetDto>
     suspend fun budgetProgress(id: Long, year: Int?, second: Int?): BudgetProgressDto?
     suspend fun budgetAllocations(id: Long, year: Int?, second: Int?): List<BudgetAllocationDto>
-    suspend fun budgetBreakdown(id: Long, year: Int?, second: Int?): BudgetBreakdownDto?
+    suspend fun budgetBreakdown(
+        id: Long,
+        year: Int?,
+        second: Int?,
+        from: LocalDate? = null,
+        to: LocalDate? = null
+    ): BudgetBreakdownDto?
     suspend fun budgetHistory(id: Long, months: Int): List<BudgetHistoryPointDto>
     suspend fun updateBudgetAllocations(
         id: Long,

@@ -16,6 +16,13 @@ interface SearchSelectProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /**
+   * When both are set, typing a name that matches no option exactly offers one
+   * extra option at the end of the list with this label; choosing it calls
+   * [onCreate] with the trimmed text instead of [onChange].
+   */
+  createLabel?: (name: string) => string
+  onCreate?: (name: string) => void
 }
 
 function normalize(value: string): string {
@@ -45,6 +52,8 @@ export function SearchSelect({
   placeholder,
   disabled,
   className,
+  createLabel,
+  onCreate,
 }: SearchSelectProps) {
   const selected = options.find((option) => option.value === value)
   const [open, setOpen] = useState(false)
@@ -63,6 +72,12 @@ export function SearchSelect({
   const listId = useId()
 
   const query = useMemo(() => normalize(input), [input])
+  const trimmed = input.trim()
+  const canCreate =
+    open &&
+    Boolean(onCreate && createLabel) &&
+    trimmed.length > 0 &&
+    !options.some((option) => normalize(option.label) === normalize(trimmed))
 
   const filtered = useMemo(() => {
     if (!open || !query || input === selected?.label) return options
@@ -129,6 +144,23 @@ export function SearchSelect({
     inputRef.current?.blur()
   }
 
+  function chooseCreate() {
+    onCreate?.(trimmed)
+    setInput(trimmed)
+    setOpen(false)
+    inputRef.current?.blur()
+  }
+
+  const createIndex = filtered.length
+  const maxIndex = filtered.length - 1 + (canCreate ? 1 : 0)
+  const activeDescendant = !open
+    ? undefined
+    : highlight < filtered.length
+      ? `${listId}-${highlight}`
+      : canCreate
+        ? `${listId}-${createIndex}`
+        : undefined
+
   const menu =
     open && rect
       ? createPortal(
@@ -147,10 +179,11 @@ export function SearchSelect({
               zIndex: 200,
             }}
           >
-            {filtered.length === 0 ? (
+            {filtered.length === 0 && !canCreate ? (
               <div className="search-select-empty">{t`No matches`}</div>
             ) : (
-              filtered.map((option, index) => {
+              <>
+                {filtered.map((option, index) => {
                 const at = matchIndex(option.label, query)
                 return (
                   <button
@@ -176,7 +209,23 @@ export function SearchSelect({
                     )}
                   </button>
                 )
-              })
+              })}
+                {canCreate ? (
+                  <button
+                    id={`${listId}-${createIndex}`}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    className={`search-select-option ${highlight === createIndex ? 'active' : ''}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    ref={highlight === createIndex ? activeRef : undefined}
+                    onMouseEnter={() => setHighlight(createIndex)}
+                    onClick={chooseCreate}
+                  >
+                    {createLabel?.(trimmed)}
+                  </button>
+                ) : null}
+              </>
             )}
           </div>,
           document.body,
@@ -193,9 +242,7 @@ export function SearchSelect({
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={
-          open && filtered[highlight] ? `${listId}-${highlight}` : undefined
-        }
+        aria-activedescendant={activeDescendant}
         autoComplete="off"
         disabled={disabled}
         placeholder={placeholder}
@@ -214,13 +261,16 @@ export function SearchSelect({
           if (event.key === 'ArrowDown') {
             event.preventDefault()
             setOpen(true)
-            setHighlight((current) => Math.min(current + 1, filtered.length - 1))
+            setHighlight((current) => Math.min(current + 1, maxIndex))
           } else if (event.key === 'ArrowUp') {
             event.preventDefault()
             setHighlight((current) => Math.max(current - 1, 0))
-          } else if (event.key === 'Enter' && open && filtered[highlight]) {
+          } else if (event.key === 'Enter' && open && highlight < filtered.length && filtered[highlight]) {
             event.preventDefault()
             choose(filtered[highlight])
+          } else if (event.key === 'Enter' && open && canCreate && highlight === createIndex) {
+            event.preventDefault()
+            chooseCreate()
           } else if (event.key === 'Escape') {
             event.preventDefault()
             setOpen(false)

@@ -244,6 +244,17 @@ data class PayeeDto(
 )
 
 @Keep
+data class PayeeWriteDto(
+    val name: String? = null
+)
+
+/** A payee found by name (`created = false`) or newly created (`true`). */
+data class PayeeResolution(
+    val payee: PayeeDto,
+    val created: Boolean
+)
+
+@Keep
 data class TagDto(
     val id: Long,
     val label: String,
@@ -455,6 +466,8 @@ data class BudgetBreakdownDto(
     val periodEnd: String,
     val totalAllocatedMinor: Long,
     val totalSpentMinor: Long,
+    /** Whole operations matching the budget's filter in the period or range. */
+    val operationCount: Int = 0,
     val categories: List<BudgetBreakdownCategoryDto>
 )
 

@@ -868,6 +868,107 @@ const history = [
   }),
 )
 
+// A handful of expenses in the current week (Monday onwards), so the budget
+// range view has data under “This week” whenever the mock runs.
+const weekStart = (() => {
+  const date = new Date(year, month - 1, now.getDate())
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+  return date
+})()
+const weekDay = (offset) => {
+  const date = new Date(weekStart)
+  date.setDate(weekStart.getDate() + offset)
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+const weekDate = (offset) => ({ date: weekDay(offset), valueDate: weekDay(offset) })
+const thisWeek = [
+  tx({
+    id: 500,
+    amountMinor: -3845,
+    ...weekDate(0),
+    payee: { id: 21, label: 'Supermarket' },
+    category: { id: 2, label: 'Groceries', path: 'Food > Groceries' },
+    comment: 'Compra semanal',
+    method: { id: 1, label: 'Card' },
+  }),
+  tx({
+    id: 501,
+    amountMinor: -1950,
+    ...weekDate(0),
+    payee: { id: 20, label: 'Cafe' },
+    category: { id: 5, label: 'Restaurants', path: 'Food > Restaurants' },
+    comment: 'Café y cruzado',
+    method: { id: 1, label: 'Card' },
+  }),
+  tx({
+    id: 502,
+    amountMinor: -1230,
+    ...weekDate(1),
+    payee: { id: 21, label: 'Supermarket' },
+    category: { id: 2, label: 'Groceries', path: 'Food > Groceries' },
+    comment: 'Frutería',
+  }),
+  tx({
+    id: 503,
+    amountMinor: -1250,
+    ...weekDate(2),
+    payee: { id: 4, label: 'Pizzeria Antonella' },
+    category: { id: 5, label: 'Restaurants', path: 'Food > Restaurants' },
+    comment: 'Menú del día',
+    method: { id: 1, label: 'Card' },
+  }),
+  tx({
+    id: 504,
+    amountMinor: -4210,
+    ...weekDate(3),
+    payee: { id: 21, label: 'Supermarket' },
+    category: { id: 2, label: 'Groceries', path: 'Food > Groceries' },
+    comment: 'Fruta y verdura',
+  }),
+  tx({
+    id: 505,
+    amountMinor: -2890,
+    ...weekDate(3),
+    payee: { id: 4, label: 'Pizzeria Antonella' },
+    category: { id: 5, label: 'Restaurants', path: 'Food > Restaurants' },
+    comment: 'Cena con Ana',
+  }),
+  tx({
+    id: 506,
+    amountMinor: -980,
+    ...weekDate(2),
+    payee: { id: 22, label: 'Pharmacy' },
+    category: { id: 8, label: 'Household', path: 'Home > Household' },
+    comment: 'Detergente',
+  }),
+  tx({
+    id: 507,
+    amountMinor: -1590,
+    ...weekDate(2),
+    payee: { id: 23, label: 'Cinema' },
+    category: { id: 10, label: 'Leisure', path: 'Leisure' },
+    comment: 'Cine',
+  }),
+  tx({
+    id: 508,
+    accountId: 2,
+    amountMinor: -5200,
+    ...weekDate(1),
+    payee: { id: 24, label: 'Fuel' },
+    category: { id: 4, label: 'Transport', path: 'Transport' },
+    comment: 'Gasolina',
+  }),
+  tx({
+    id: 509,
+    accountId: 2,
+    amountMinor: -1870,
+    ...weekDate(2),
+    payee: { id: 24, label: 'Fuel' },
+    category: { id: 4, label: 'Transport', path: 'Transport' },
+    comment: 'Peaje',
+  }),
+]
+
 /* ---- QA seed ------------------------------------------------------------
  * MOCK_QA_SEED=1 replaces the fixtures with six months of mixed transactions
  * (categories, payees, methods, tags, states, transfers and splits with their
@@ -1028,7 +1129,7 @@ function buildQaSeed() {
 }
 
 const qaSeed = process.env.MOCK_QA_SEED === '1' ? buildQaSeed() : null
-const defaultTransactions = [...special, ...fillers, ...history]
+const defaultTransactions = [...special, ...fillers, ...history, ...thisWeek]
 const transactions = (qaSeed ? qaSeed.transactions : defaultTransactions).sort((a, b) =>
   b.date.localeCompare(a.date),
 )
@@ -1630,6 +1731,75 @@ function matchingTransactions(url) {
     }
     return true
   })
+}
+
+/**
+ * Spending of a budget (its saved filter, categories rolled up to the filter
+ * roots or to the top level) between two dates: the range view of the budget
+ * detail. Mirrors the JVM datasource: rows are attributed by split parts and
+ * `operationCount` counts whole operations of the filter.
+ */
+function budgetRangeData(budget, from, to) {
+  const params = new URLSearchParams()
+  params.set('from', from)
+  params.set('to', to)
+  const criteria = budget.criteria
+  if (criteria) {
+    for (const id of criteria.categoryIds ?? []) params.append('categoryId', String(id))
+    for (const id of criteria.payeeIds ?? []) params.append('payeeId', String(id))
+    for (const id of criteria.methodIds ?? []) params.append('methodId', String(id))
+    for (const id of criteria.tagIds ?? []) params.append('tagId', String(id))
+    for (const status of criteria.statuses ?? []) params.append('status', status)
+  }
+  const matches = matchingTransactions({ searchParams: params }).filter(
+    (item) => item.accountId === budget.accountId,
+  )
+  const categoryById = new Map(categories.map((entry) => [entry.id, entry]))
+  const roots = criteria?.categoryIds ?? []
+  const parentOf = (id) => categoryById.get(id)?.parentId ?? null
+  const rootOf = (id) => {
+    let current = id
+    for (let guard = 0; current && guard < 30; guard += 1) {
+      if (roots.length > 0 ? roots.includes(current) : parentOf(current) == null) return current
+      current = parentOf(current)
+    }
+    return null
+  }
+  const rows = new Map()
+  const add = (categoryId, spentMinor) => {
+    const root = categoryId > 0 ? rootOf(categoryId) : null
+    const key = root ?? 0
+    const entry = rows.get(key) ?? {
+      categoryId: key,
+      label: root ? categoryById.get(root)?.label ?? String(root) : null,
+      level: root && parentOf(root) != null ? 2 : 1,
+      parentId: root ? parentOf(root) : null,
+      allocatedMinor: 0,
+      spentMinor: 0,
+      rolloverPreviousMinor: 0,
+      rolloverNextMinor: 0,
+    }
+    entry.spentMinor += spentMinor
+    rows.set(key, entry)
+  }
+  let totalSpentMinor = 0
+  for (const item of matches) {
+    const parts = (item.splitParts ?? []).length
+      ? item.splitParts
+      : [{ category: item.category, amountMinor: item.amountMinor }]
+    for (const part of parts) {
+      const spentMinor = -part.amountMinor
+      totalSpentMinor += spentMinor
+      add(part.category?.id ?? 0, spentMinor)
+    }
+  }
+  return {
+    totalSpentMinor,
+    operationCount: matches.length,
+    categories: [...rows.values()].sort(
+      (left, right) => Math.abs(right.spentMinor) - Math.abs(left.spentMinor),
+    ),
+  }
 }
 
 /* ---- Informes: historical balances and the investment overview ---------- */
@@ -2613,7 +2783,26 @@ createServer(async (request, response) => {
     if (path === '/api/v1/categories' && request.method === 'GET') {
       return send(response, 200, JSON.stringify(categories))
     }
-    if (path === '/api/v1/payees') return send(response, 200, JSON.stringify(payees))
+    if (path === '/api/v1/payees' && request.method === 'GET') {
+      return send(response, 200, JSON.stringify(payees))
+    }
+    if (path === '/api/v1/payees' && request.method === 'POST') {
+      // Find or create by trimmed exact name, like the app's requireParty.
+      const body = await readJson(request)
+      const name = String(body.name ?? '').trim()
+      if (!name) {
+        return sendJson(response, 422, {
+          error: 'validation_failed',
+          message: 'Missing name',
+          fields: { name: 'Required' },
+        })
+      }
+      const existing = payees.find((payee) => payee.name === name)
+      if (existing) return sendJson(response, 200, existing)
+      const created = { id: Math.max(...payees.map((payee) => payee.id)) + 1, name }
+      payees.push(created)
+      return sendJson(response, 201, created, { Location: `/api/v1/payees/${created.id}` })
+    }
     if (path === '/api/v1/tags') return send(response, 200, JSON.stringify(tags))
     if (path === '/api/v1/methods') return send(response, 200, JSON.stringify(methods))
 
@@ -2680,11 +2869,50 @@ createServer(async (request, response) => {
       if (!budget || !values) {
         return sendJson(response, 404, { error: 'budget_not_found', message: 'Budget not found' })
       }
+      const fromParam = url.searchParams.get('from')
+      const toParam = url.searchParams.get('to')
+      if ((fromParam === null) !== (toParam === null)) {
+        return sendJson(response, 400, {
+          error: 'invalid_range',
+          message: 'from and to must be sent together',
+        })
+      }
+      if (fromParam !== null && toParam !== null) {
+        if (fromParam > toParam) {
+          return sendJson(response, 400, {
+            error: 'invalid_range',
+            message: 'from must be on or before to',
+          })
+        }
+        const range = budgetRangeData(budget, fromParam, toParam)
+        return sendJson(response, 200, {
+          budgetId: budget.id,
+          accountId: budget.accountId,
+          title: budget.title,
+          currency: budget.currency,
+          fractionDigits: budget.fractionDigits,
+          grouping: budget.grouping,
+          periodYear: null,
+          periodSecond: null,
+          periodDescription: `${fromParam} – ${toParam}`,
+          periodStart: fromParam,
+          periodEnd: toParam,
+          totalAllocatedMinor: 0,
+          totalSpentMinor: range.totalSpentMinor,
+          operationCount: range.operationCount,
+          categories: range.categories,
+        })
+      }
       const qYear = Number(url.searchParams.get('year')) || year
       const rawSecond = url.searchParams.get('second')
       const qSecond = rawSecond === null ? month - 1 : Number(rawSecond)
       const qMonthNumber = qSecond + 1
       const override = (values.periodAllocated ?? {})[`${qYear}-${qSecond}`] ?? null
+      const periodStart = `${qYear}-${pad(qMonthNumber)}-01`
+      const periodEnd = `${qYear}-${pad(qMonthNumber)}-${pad(
+        new Date(qYear, qMonthNumber, 0).getDate(),
+      )}`
+      const periodCount = budgetRangeData(budget, periodStart, periodEnd).operationCount
       return sendJson(response, 200, {
         budgetId: budget.id,
         accountId: budget.accountId,
@@ -2698,12 +2926,11 @@ createServer(async (request, response) => {
           month: 'long',
           year: 'numeric',
         }).format(new Date(qYear, qSecond, 1)),
-        periodStart: `${qYear}-${pad(qMonthNumber)}-01`,
-        periodEnd: `${qYear}-${pad(qMonthNumber)}-${pad(
-          new Date(qYear, qMonthNumber, 0).getDate(),
-        )}`,
+        periodStart,
+        periodEnd,
         totalAllocatedMinor: override ?? values.allocated,
         totalSpentMinor: values.spent,
+        operationCount: periodCount,
         categories: budgetBreakdowns[id] ?? [],
       })
     }

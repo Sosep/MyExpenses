@@ -627,7 +627,7 @@ Los filtros `categoryId`, `payeeId`, `tagId` y `methodId` son opcionales y se co
 | Recurso | Endpoints | Notas |
 |---|---|---|
 | Categorías | `GET /categories?tree=true` · `POST/PUT/DELETE /categories[/{id}]` | `tree` devuelve `id,parentId,label,level,color,type`; `move`/`merge` en v2 |
-| Beneficiarios | `GET /payees` · `POST/PUT/DELETE /payees[/{id}]` | modelo `Party`: `name,shortName,iban,bic,parentId` |
+| Beneficiarios | `GET /payees` · `POST /payees` | modelo `Party`: `name,shortName,iban,bic,parentId`; `PUT`/`DELETE` pendientes |
 | Etiquetas | `GET /tags` · `POST/PUT/DELETE /tags[/{id}]` | requiere envoltorio nuevo en `db2` (hoy la creación vive en la UI) |
 | Métodos | `GET /methods` · `POST/PUT/DELETE /methods[/{id}]` | incluye `type` y `accountTypes` para filtrar en el formulario |
 
@@ -642,6 +642,8 @@ la app; el API las expone tal cual.
 
 | Método | Ruta | Descripción |
 |---|---|---|
+| GET | `/payees` | Lista de beneficiarios |
+| POST | `/payees` | Alta buscar-o-crear por nombre (`name`) |
 | POST/PUT | `/categories[/{id}]` | Alta y edición (`parentId`, `label`, `color`, `type`) |
 | DELETE | `/categories/{id}?remapTo=` | Borrado con remapeo de movimientos |
 | POST/PUT | `/methods[/{id}]` | Alta y edición (`label`, `type`, `isNumbered`, `accountTypes`) |
@@ -654,6 +656,13 @@ la app; el API las expone tal cual.
 | POST | `/prices` | Alta/actualización manual (`commodity`, `date`, `value`) |
 | PUT/DELETE | `/prices/{commodity}/{date}` | Edición y borrado del precio manual |
 
+- **Beneficiarios**: `POST /payees` recibe `{ "name": "..." }`, lo recorta y
+  busca un beneficiario con ese nombre exacto (como `requireParty` de la app);
+  si existe responde `200` con el mismo `PayeeDto` y si no lo crea y responde
+  `201` con `Location: /api/v1/payees/{id}`. Un nombre vacío o solo espacios
+  es `422 validation_failed` con `fields.name`. El editor web lo usa al
+  guardar una transacción, transferencia o split cuando el usuario escribe un
+  beneficiario nuevo; `PUT`/`DELETE /payees` siguen sin implementar.
 - **Categorías**: `label` obligatorio; `type` es la máscara de la app
   (1 gasto, 2 ingreso, 3 neutro); un hijo toma el tipo de su padre y en la
   edición el servidor ignora el tipo de un hijo, como `saveCategory`; `PUT`
@@ -845,7 +854,7 @@ presupuestos `NONE` (`422 unsupported_grouping`).
 - `BudgetProgressDto.periodAllocationMinor` es el importe específico del periodo
   o `null` si se está usando el valor por defecto.
 
-#### GET /budgets/{id}/breakdown?year&second
+#### GET /budgets/{id}/breakdown?year&second | ?from&to
 
 Reparto del gasto del presupuesto entre **sus** categorías, para la vista de
 detalle. No sustituye a `/allocations`: esta última devuelve el árbol completo de
@@ -866,6 +875,7 @@ la cuenta para el editor.
   "periodEnd": "2026-11-30",
   "totalAllocatedMinor": 36000,
   "totalSpentMinor": 15123,
+  "operationCount": 12,
   "categories": [
     {
       "categoryId": 33,
@@ -900,6 +910,24 @@ la cuenta para el editor.
   cumple `sum(filas) = totalSpentMinor`.
 - `year`/`second` siguen la misma regla que el progreso; `NONE` los omite. Un id
   desconocido es `404 budget_not_found`.
+- `operationCount` cuenta las **operaciones enteras** que cumplen el filtro
+  guardado en el periodo o rango, con la misma consulta que la lista de
+  transacciones (una dividida cuenta una vez); es el número que rotula el
+  enlace "Ver las N transacciones del filtro" del panel. Si el presupuesto
+  tiene un filtro que la web no puede expresar vale `0` y el panel oculta el
+  enlace.
+- **Vista de rango (`from` + `to`, ISO `YYYY-MM-DD`)**: `from` y `to` van
+  juntos y `from <= to` (si no, `400 invalid_range`; fecha mal formada,
+  `400 invalid_from`/`invalid_to`). Sustituyen a `year`/`second`: el rango no es
+  un periodo del presupuesto, así que `periodYear`/`periodSecond` son `null`,
+  `periodStart`/`periodEnd` son `from`/`to`, `periodDescription` es la etiqueta
+  del rango, `totalAllocatedMinor` y `allocatedMinor`/rollover van a `0`.
+  `totalSpentMinor` es el gasto del **filtro guardado** en el rango con la misma
+  estrategia de splits que el progreso (`TOTAL_IF_ALL_PARTS_MATCH`, para que un
+  split cubierto entero cuente su total y un abono no infle nada) y las filas
+  se atribuyen por partes con el mismo bucket de reconciliación, de modo que
+  `sum(filas) = totalSpentMinor` también en rango. Un id desconocido sigue
+  siendo `404 budget_not_found`.
 
 #### GET /budgets/{id}/history?months=12
 

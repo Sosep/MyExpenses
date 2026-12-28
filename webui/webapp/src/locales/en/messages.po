@@ -137,6 +137,11 @@ msgstr "{0} left"
 msgid "{0} of the limit used"
 msgstr "{0} of the limit used"
 
+#. placeholder {0}: active?.operationCount ?? 0
+#: src/components/BudgetDetailPanel.tsx
+msgid "{0} operations"
+msgstr "{0} operations"
+
 #. placeholder {0}: summaryMoney( Math.abs(summary.remaining), summary.currency, summary.fractionDigits, )
 #: src/components/Budgets.tsx
 msgid "{0} over"
@@ -557,6 +562,7 @@ msgstr "Budget end"
 msgid "Budget note"
 msgstr "Budget note"
 
+#: src/components/BudgetDetailPanel.tsx
 #: src/components/BudgetEditor.tsx
 msgid "Budget period"
 msgstr "Budget period"
@@ -884,6 +890,10 @@ msgstr "Could not load the portfolio."
 msgid "Could not load the prices."
 msgstr "Could not load the prices."
 
+#: src/components/BudgetDetailPanel.tsx
+msgid "Could not load the range breakdown."
+msgstr "Could not load the range breakdown."
+
 #: src/components/Reports.tsx
 #~ msgid "Could not load the report."
 #~ msgstr "Could not load the report."
@@ -952,6 +962,10 @@ msgstr "Counterpart"
 #: src/components/AccountEditor.tsx
 msgid "Create"
 msgstr "Create"
+
+#: src/components/TransactionEditor.tsx
+msgid "Create “{name}”"
+msgstr "Create “{name}”"
 
 #: src/components/Files.tsx
 msgid "Create a backup or export in the Android app. The file will show up here and can be downloaded to this computer."
@@ -1060,6 +1074,10 @@ msgstr "Data sections"
 #: src/components/Transactions.tsx
 msgid "Date"
 msgstr "Date"
+
+#: src/components/BudgetDetailPanel.tsx
+msgid "Dates…"
+msgstr "Dates…"
 
 #: src/components/Transactions.tsx
 msgid "Day"
@@ -1461,6 +1479,7 @@ msgstr "Free labels attached to transactions"
 msgid "Frequency"
 msgstr "Frequency"
 
+#: src/components/BudgetDetailPanel.tsx
 #: src/components/reports/BalanceCard.tsx
 #: src/components/reports/ReportsSection.tsx
 #: src/components/TransactionEditor.tsx
@@ -1818,6 +1837,11 @@ msgstr "Move money between two accounts."
 msgid "Move to"
 msgstr "Move to"
 
+#. placeholder {0}: row.label
+#: src/components/BudgetDetailPrototype.tsx
+#~ msgid "Movements of {0}"
+#~ msgstr "Movements of {0}"
+
 #: src/components/BudgetDetailPanel.tsx
 msgid "Movements of {label}"
 msgstr "Movements of {label}"
@@ -2093,6 +2117,10 @@ msgstr "Note"
 msgid "Nothing"
 msgstr "Nothing"
 
+#: src/components/BudgetDetailPanel.tsx
+msgid "Nothing spent in this range."
+msgstr "Nothing spent in this range."
+
 #: src/components/Reports.tsx
 #~ msgid "Nothing was recorded for this month. Try another month or change the type."
 #~ msgstr "Nothing was recorded for this month. Try another month or change the type."
@@ -2269,6 +2297,7 @@ msgstr "Payment methods"
 #~ msgid "Percentages are calculated on the filtered spending."
 #~ msgstr "Percentages are calculated on the filtered spending."
 
+#: src/components/BudgetDetailPanel.tsx
 #: src/components/BudgetEditor.tsx
 #: src/components/reports/ReportsSection.tsx
 msgid "Period"
@@ -2367,9 +2396,14 @@ msgstr "Quantity"
 msgid "Quantity at the latest price"
 msgstr "Quantity at the latest price"
 
+#: src/components/BudgetDetailPanel.tsx
 #: src/components/reports/BalanceCard.tsx
 msgid "Range"
 msgstr "Range"
+
+#: src/components/BudgetDetailPanel.tsx
+msgid "Range view"
+msgstr "Range view"
 
 #: src/components/Dashboard.tsx
 msgid "Recent transactions"
@@ -2549,6 +2583,19 @@ msgstr "See investments"
 #: src/components/reports/SummaryTab.tsx
 msgid "See operations"
 msgstr "See operations"
+
+#. placeholder {0}: range.count
+#: src/components/BudgetDetailPrototype.tsx
+#~ msgid "See the {0} transactions of the filter"
+#~ msgstr "See the {0} transactions of the filter"
+
+#: src/components/BudgetDetailPanel.tsx
+msgid "See the {count} transactions of the filter"
+msgstr "See the {count} transactions of the filter"
+
+#: src/components/BudgetDetailPanel.tsx
+msgid "See the budget's transactions"
+msgstr "See the budget's transactions"
 
 #: src/components/Reports.tsx
 #~ msgid "Select a single account to drill down"
@@ -2855,6 +2902,7 @@ msgstr "This portfolio has no products."
 msgid "This quarter"
 msgstr "This quarter"
 
+#: src/components/BudgetDetailPanel.tsx
 #: src/components/reports/ReportsSection.tsx
 msgid "This week"
 msgstr "This week"
@@ -2873,6 +2921,7 @@ msgstr "Time"
 msgid "Title"
 msgstr "Title"
 
+#: src/components/BudgetDetailPanel.tsx
 #: src/components/reports/BalanceCard.tsx
 #: src/components/reports/ReportsSection.tsx
 #: src/components/TransactionEditor.tsx

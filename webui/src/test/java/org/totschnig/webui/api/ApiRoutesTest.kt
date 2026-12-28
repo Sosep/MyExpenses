@@ -353,9 +353,44 @@ class ApiRoutesTest {
         val body = response.bodyAsText()
         assertTrue(body.contains("\"totalSpentMinor\":15123"))
         assertTrue(body.contains("\"totalAllocatedMinor\":36000"))
+        assertTrue(body.contains("\"operationCount\":12"))
         assertTrue(body.contains("Supermercado"))
         assertTrue(body.contains("\"categoryId\":33"))
         assertTrue(body.contains("\"parentId\":25"))
+    }
+
+    @Test
+    fun `budget breakdown accepts a date range`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get(
+            "/api/v1/budgets/1/breakdown?from=2026-12-14&to=2026-12-27"
+        )
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = response.bodyAsText()
+        assertTrue(body.contains("\"periodStart\":\"2026-12-14\""))
+        assertTrue(body.contains("\"periodEnd\":\"2026-12-27\""))
+        assertTrue(body.contains("\"totalAllocatedMinor\":0"))
+        assertTrue(body.contains("\"totalSpentMinor\":5000"))
+        assertTrue(body.contains("\"operationCount\":3"))
+        assertTrue(!body.contains("\"periodYear\":2026"))
+    }
+
+    @Test
+    fun `half a budget breakdown range is a 400`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get("/api/v1/budgets/1/breakdown?from=2026-12-14")
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("invalid_range"))
+    }
+
+    @Test
+    fun `a reversed budget breakdown range is a 400`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.get(
+            "/api/v1/budgets/1/breakdown?from=2026-12-27&to=2026-12-14"
+        )
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("invalid_range"))
     }
 
     @Test
@@ -883,6 +918,39 @@ class ApiRoutesTest {
     }
 
     @Test
+    fun `create payee finds or creates by trimmed name`() = testApplication {
+        installRoutes(FakeDataSource())
+        val created = client.post("/api/v1/payees") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"  Supermarket "}""")
+        }
+        assertEquals(HttpStatusCode.Created, created.status)
+        assertEquals("/api/v1/payees/3", created.headers[HttpHeaders.Location])
+        assertTrue(created.bodyAsText().contains("\"id\":3"))
+        assertTrue(created.bodyAsText().contains("\"name\":\"Supermarket\""))
+        val existing = client.post("/api/v1/payees") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Supermarket"}""")
+        }
+        assertEquals(HttpStatusCode.OK, existing.status)
+        assertTrue(existing.bodyAsText().contains("\"id\":3"))
+        val list = client.get("/api/v1/payees").bodyAsText()
+        assertEquals(3, Regex("\"name\":").findAll(list).count())
+    }
+
+    @Test
+    fun `empty payee name is a 422`() = testApplication {
+        installRoutes(FakeDataSource())
+        val response = client.post("/api/v1/payees") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"   "}""")
+        }
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertTrue(response.bodyAsText().contains("validation_failed"))
+        assertTrue(response.bodyAsText().contains("\"name\""))
+    }
+
+    @Test
     fun `currencies list and create`() = testApplication {
         installRoutes(FakeDataSource())
         val list = client.get("/api/v1/currencies")
@@ -1270,7 +1338,29 @@ private class FakeDataSource : WebApiDataSource {
         CategoryDto(3, 1, "Restaurants", 1, null, null)
     )
 
-    override fun payees() = emptyList<PayeeDto>()
+    private val payeeList = mutableListOf(
+        PayeeDto(1, "Mercadona"),
+        PayeeDto(2, "Cafe")
+    )
+
+    override fun payees() = payeeList
+
+    override suspend fun createPayee(body: PayeeWriteDto): PayeeResolution {
+        val name = body.name?.trim().orEmpty()
+        if (name.isBlank()) {
+            throw ApiException(
+                HttpStatusCode.UnprocessableEntity,
+                "validation_failed",
+                "Missing name",
+                mapOf("name" to "Required")
+            )
+        }
+        val existing = payeeList.firstOrNull { it.name == name }
+        if (existing != null) return PayeeResolution(existing, created = false)
+        val created = PayeeDto((payeeList.maxOfOrNull { it.id } ?: 0L) + 1, name)
+        payeeList.add(created)
+        return PayeeResolution(created, created = true)
+    }
 
     override fun tags() = emptyList<TagDto>()
 
@@ -1655,8 +1745,40 @@ private class FakeDataSource : WebApiDataSource {
     override suspend fun budgetProgress(id: Long, year: Int?, second: Int?) =
         if (id == 1L) sampleBudgetProgress() else null
 
-    override suspend fun budgetBreakdown(id: Long, year: Int?, second: Int?) =
-        if (id == 1L) sampleBudgetBreakdown() else null
+    override suspend fun budgetBreakdown(
+        id: Long,
+        year: Int?,
+        second: Int?,
+        from: LocalDate?,
+        to: LocalDate?
+    ) = when {
+        id != 1L -> null
+
+        from != null && to != null -> sampleBudgetBreakdown().copy(
+            periodYear = null,
+            periodSecond = null,
+            periodDescription = "$from – $to",
+            periodStart = from.toString(),
+            periodEnd = to.toString(),
+            totalAllocatedMinor = 0,
+            totalSpentMinor = 5000,
+            operationCount = 3,
+            categories = listOf(
+                BudgetBreakdownCategoryDto(
+                    categoryId = 33,
+                    label = "Supermercado",
+                    level = 2,
+                    parentId = 25,
+                    allocatedMinor = 0,
+                    spentMinor = 5000,
+                    rolloverPreviousMinor = 0,
+                    rolloverNextMinor = 0
+                )
+            )
+        )
+
+        else -> sampleBudgetBreakdown()
+    }
 
     override fun createTransaction(body: TransactionWriteDto): TransactionDto {
         created = body
@@ -2148,6 +2270,7 @@ private fun sampleBudgetBreakdown() = BudgetBreakdownDto(
     periodEnd = "2026-11-30",
     totalAllocatedMinor = 36000,
     totalSpentMinor = 15123,
+    operationCount = 12,
     categories = listOf(
         BudgetBreakdownCategoryDto(
             categoryId = 33,

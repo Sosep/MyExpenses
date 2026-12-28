@@ -145,7 +145,12 @@ MOCK_PORT=4191 MOCK_QA_SEED=1 npm run mock
 ### Presupuestos
 
 - `budgets/{id}/breakdown` devuelve el reparto del presupuesto con una madre
-  (`Food`) y sus hijas, para ver la jerarquía y la suma agregada.
+  (`Food`) y sus hijas, para ver la jerarquía y la suma agregada, y
+  `operationCount` para el enlace `Ver las N transacciones del filtro`.
+- El mismo endpoint acepta `from`/`to` (vista de rango): total y reparto del
+  filtro guardado entre dos fechas, sin asignación ni rollover (`400` si falta
+  una fecha o `from > to`). El mock tiene gastos en la **semana actual** (lunes
+  en adelante) para que el chip `Esta semana` del detalle muestre datos siempre.
 - Los presupuestos traen `criteria`; el alta y la edición lo aceptan y lo
   devuelven, y el editor lo muestra en la sección `Filtro`.
 - `?view=budgets&detail=1` abre el panel de detalle del primer presupuesto, y
@@ -267,10 +272,12 @@ Sirve para comprobar:
 
 ### Qué escribe el mock
 
-- **Sí**: transacciones simples (`POST/PUT/DELETE`), presupuestos, asignaciones,
-  rollover, total por periodo, duplicación, informes, preferencias de la interfaz
-  web (`GET/PUT /ui-preferences`) y descarga de ficheros; el borrado de
-  categorías respeta también las partes de dividida (`409`).
+- **Sí**: transacciones simples (`POST/PUT/DELETE`), beneficiarios
+  (`POST /payees`, buscar-o-crear por nombre recortado: `201` nuevo / `200`
+  existente), presupuestos, asignaciones, rollover, total por periodo,
+  duplicación, informes, preferencias de la interfaz web
+  (`GET/PUT /ui-preferences`) y descarga de ficheros; el borrado de categorías
+  respeta también las partes de dividida (`409`).
 - **Sí (solo lectura)**: `/reports/balance-series` (serie densa, totales por
   divisa, `mixedCurrency`, `noHistory` y fallback de granularidad) y
   `/reports/investments` (valor, coste medio, `costUnknown` y

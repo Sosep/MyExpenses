@@ -1,10 +1,22 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@lingui/core/macro'
-import type { Budget, BudgetProgress } from '../types'
-import { describeError, getBudgetBreakdown, getBudgetHistory } from '../api'
-import { budgetDrilldownSearch, budgetPeriodLabel, daysLeft, groupingLabel, progressRatio } from '../budgetUi'
+import type { Budget, BudgetBreakdown, BudgetProgress } from '../types'
+import {
+  describeError,
+  getBudgetBreakdown,
+  getBudgetHistory,
+  getBudgetRangeBreakdown,
+} from '../api'
+import {
+  budgetDrilldownSearch,
+  budgetPeriodLabel,
+  currentWeekRange,
+  daysLeft,
+  groupingLabel,
+  progressRatio,
+} from '../budgetUi'
 import { useFocusTrap } from '../useFocusTrap'
-import { formatMonthShort, formatPercent, statusLabel } from '../format'
+import { formatDateRange, formatMonthShort, formatPercent, statusLabel } from '../format'
 import { useMoney } from '../privacy'
 import { useAsync } from '../hooks'
 import { loadReferences } from '../references'
@@ -19,9 +31,14 @@ interface BudgetDetailPanelProps {
   onNavigate: (url: string) => void
 }
 
+type Tab = 'budget' | 'range'
+type RangeChoice = 'period' | 'week' | 'custom'
+
 /**
  * Read-only view of a budget: progress, where the money went and the 12-month
- * series. The figure on the card is the same one shown here; the rows of the
+ * series, plus a range tab (current week or custom dates) to see how the
+ * budget's filter is doing in an arbitrary range without touching the budget
+ * itself. The figure on the card is the same one shown here; the rows of the
  * breakdown add up to their own total, never to a second one.
  */
 export function BudgetDetailPanel({
@@ -33,7 +50,16 @@ export function BudgetDetailPanel({
 }: BudgetDetailPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
   useFocusTrap(panelRef)
-  const breakdown = useAsync(
+  const [tab, setTab] = useState<Tab>('budget')
+  const [choice, setChoice] = useState<RangeChoice>('week')
+  const [custom, setCustom] = useState(() => currentWeekRange())
+  const week = currentWeekRange()
+  const rangeFrom =
+    choice === 'period' ? progress.periodStart : choice === 'week' ? week.from : custom.from
+  const rangeTo =
+    choice === 'period' ? progress.periodEnd : choice === 'week' ? week.to : custom.to
+
+  const periodBreakdown = useAsync(
     () =>
       getBudgetBreakdown(
         budget.id,
@@ -41,6 +67,20 @@ export function BudgetDetailPanel({
         progress.periodSecond ?? undefined,
       ),
     ['budget-breakdown', budget.id, progress.periodYear, progress.periodSecond],
+  )
+  const rangeBreakdown = useAsync(
+    () =>
+      tab === 'range' && choice !== 'period'
+        ? getBudgetRangeBreakdown(budget.id, rangeFrom, rangeTo)
+        : Promise.resolve(null),
+    [
+      'budget-breakdown-range',
+      budget.id,
+      tab,
+      choice === 'period' ? 'period' : 'range',
+      rangeFrom,
+      rangeTo,
+    ],
   )
   const history = useAsync(() => getBudgetHistory(budget.id, 12), [
     'budget-history',
@@ -69,8 +109,29 @@ export function BudgetDetailPanel({
   const days = daysLeft(progress)
   const state = over ? 'over' : ratio >= 0.8 ? 'warn' : ''
 
-  const categories = breakdown.data?.categories ?? []
-  const totalSpent = breakdown.data?.totalSpentMinor ?? progress.spentMinor
+  const active: BudgetBreakdown | undefined =
+    tab === 'budget'
+      ? periodBreakdown.data
+      : choice === 'period'
+        ? periodBreakdown.data
+        : rangeBreakdown.data ?? undefined
+  const activeLoading =
+    tab === 'budget'
+      ? periodBreakdown.loading
+      : choice === 'period'
+        ? periodBreakdown.loading
+        : rangeBreakdown.loading
+  const activeError =
+    tab === 'budget'
+      ? periodBreakdown.error
+      : choice === 'period'
+        ? periodBreakdown.error
+        : rangeBreakdown.error
+  const activeFrom = tab === 'budget' ? progress.periodStart : rangeFrom
+  const activeTo = tab === 'budget' ? progress.periodEnd : rangeTo
+
+  const categories = active?.categories ?? []
+  const totalSpent = active?.totalSpentMinor ?? progress.spentMinor
 
   const historyItems = history.data ?? []
   const historyMax = historyItems.reduce(
@@ -120,17 +181,91 @@ export function BudgetDetailPanel({
    * The account is the budget's own, so a budget of another account does not
    * open the list on whatever account the topbar happens to show.
    */
-  const drilldownUrl = (categoryId: number): string | null => {
-    const data = breakdown.data
-    if (!data) return null
+  const drilldownUrl = (categoryId: number, from: string, to: string): string => {
     const search = budgetDrilldownSearch({
-      accountId: data.accountId ?? budget.accountId,
-      from: data.periodStart,
-      to: data.periodEnd,
+      accountId: active?.accountId ?? budget.accountId,
+      from,
+      to,
       categoryId,
       criteria: budget.criteria,
     })
     return `${window.location.pathname}${search}`
+  }
+
+  /** The transactions of the whole budget filter in the active period or range. */
+  const allTransactionsUrl = (from: string, to: string): string => {
+    const search = budgetDrilldownSearch({
+      accountId: active?.accountId ?? budget.accountId,
+      from,
+      to,
+      categoryId: null,
+      criteria: budget.criteria,
+    })
+    return `${window.location.pathname}${search}`
+  }
+
+  // A filter the web cannot express would open the list without it, so the
+  // whole-filter link is hidden instead of lying; per-row drill-downs are kept.
+  const canSeeAll = !budget.criteriaUnsupported
+
+  const categoryRows = (from: string, to: string) => {
+    if (categories.length === 0) {
+      return from !== progress.periodStart || to !== progress.periodEnd ? (
+        <p className="budget-detail-note">{t`Nothing spent in this range.`}</p>
+      ) : null
+    }
+    return categories.map((category) => {
+      // A split covered as a whole can leave a negative reconciliation
+      // bucket; keep the bar and share non-negative, the amount shows it.
+      const percent =
+        totalSpent > 0
+          ? Math.max(0, Math.round((category.spentMinor / totalSpent) * 100))
+          : 0
+      const indent = Math.max(category.level - 1, 0) * 14
+      const url = drilldownUrl(category.categoryId, from, to)
+      const label = category.label ?? t`Uncategorized`
+      return (
+        <a
+          key={category.categoryId}
+          className="budget-cat-link"
+          href={url}
+          aria-label={t`Movements of ${label}`}
+          onClick={(event) => {
+            event.preventDefault()
+            onNavigate(url)
+          }}
+        >
+          <div className="budget-cat-row" style={{ paddingLeft: `${indent}px` }}>
+            <span className="budget-cat-label">{label}</span>
+            <span className="budget-cat-pct">{formatPercent(percent, 0)}</span>
+            <span className="budget-cat-amount">{money(category.spentMinor)}</span>
+          </div>
+          <div className="budget-bar budget-cat-bar" style={{ marginLeft: `${indent}px` }}>
+            <div className="budget-fill" style={{ width: `${percent}%` }} />
+          </div>
+        </a>
+      )
+    })
+  }
+
+  const allTransactionsLink = (from: string, to: string, count: number) => {
+    if (!canSeeAll) return null
+    const url = allTransactionsUrl(from, to)
+    return (
+      <a
+        className="link"
+        style={{ display: 'inline-block', marginTop: 8 }}
+        href={url}
+        onClick={(event) => {
+          event.preventDefault()
+          onNavigate(url)
+        }}
+      >
+        {count > 0
+          ? t`See the ${count} transactions of the filter`
+          : t`See the budget's transactions`}
+      </a>
+    )
   }
 
   const defaultAllocation = budget.allocationMinor
@@ -165,94 +300,194 @@ export function BudgetDetailPanel({
         </div>
 
         <div className="panel-body">
-          <div>
-            <div className="budget-period">{budgetPeriodLabel(progress)}</div>
-            <div className="budget-detail-hero">
-              <span className="budget-detail-amount">
-                {money(progress.spentMinor)} <small>{t`of`} {money(progress.allocatedMinor)}</small>
-              </span>
-              <span className={over ? 'over' : 'positive'}>
-                {over
-                  ? t`Over by ${money(Math.abs(progress.remainingMinor))}`
-                  : t`${money(progress.remainingMinor)} left`}
-              </span>
-            </div>
-            <div
-              className="budget-bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(ratio * 100)}
-              aria-label={t`${budget.title} spent`}
+          <div className="segmented" style={{ marginBottom: 12 }}>
+            <button
+              type="button"
+              className={tab === 'budget' ? 'active' : ''}
+              onClick={() => setTab('budget')}
             >
-              <div className={`budget-fill ${state}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
-            </div>
-            <div className="budget-figures">
-              <span>{t`${formatPercent(ratio * 100, 0)} used`}</span>
-              {days !== null ? <span>{t`${days} days left`}</span> : null}
-            </div>
+              {t`Budget`}
+            </button>
+            <button
+              type="button"
+              className={tab === 'range' ? 'active' : ''}
+              onClick={() => setTab('range')}
+            >
+              {t`Range view`}
+            </button>
           </div>
 
-          {breakdown.error ? (
+          {tab === 'budget' ? (
+            <>
+              <div>
+                <div className="budget-period">{budgetPeriodLabel(progress)}</div>
+                <div className="budget-detail-hero">
+                  <span className="budget-detail-amount">
+                    {money(progress.spentMinor)} <small>{t`of`} {money(progress.allocatedMinor)}</small>
+                  </span>
+                  <span className={over ? 'over' : 'positive'}>
+                    {over
+                      ? t`Over by ${money(Math.abs(progress.remainingMinor))}`
+                      : t`${money(progress.remainingMinor)} left`}
+                  </span>
+                </div>
+                <div
+                  className="budget-bar"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(ratio * 100)}
+                  aria-label={t`${budget.title} spent`}
+                >
+                  <div className={`budget-fill ${state}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
+                </div>
+                <div className="budget-figures">
+                  <span>{t`${formatPercent(ratio * 100, 0)} used`}</span>
+                  {days !== null ? <span>{t`${days} days left`}</span> : null}
+                </div>
+                {allTransactionsLink(
+                  progress.periodStart,
+                  progress.periodEnd,
+                  periodBreakdown.data?.operationCount ?? 0,
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  marginBottom: 10,
+                }}
+              >
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={choice === 'period' ? 'active' : ''}
+                    onClick={() => setChoice('period')}
+                  >
+                    {t`Period`}
+                  </button>
+                  <button
+                    type="button"
+                    className={choice === 'week' ? 'active' : ''}
+                    onClick={() => setChoice('week')}
+                  >
+                    {t`This week`}
+                  </button>
+                  <button
+                    type="button"
+                    className={choice === 'custom' ? 'active' : ''}
+                    onClick={() => setChoice('custom')}
+                  >
+                    {t`Dates…`}
+                  </button>
+                </div>
+                {choice === 'custom' ? (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input
+                      type="date"
+                      value={custom.from}
+                      onChange={(event) =>
+                        setCustom((previous) => ({ ...previous, from: event.target.value }))
+                      }
+                      aria-label={t`From`}
+                    />
+                    <span className="budget-detail-note">→</span>
+                    <input
+                      type="date"
+                      value={custom.to}
+                      onChange={(event) =>
+                        setCustom((previous) => ({ ...previous, to: event.target.value }))
+                      }
+                      aria-label={t`To`}
+                    />
+                  </div>
+                ) : null}
+              </div>
+
+              {choice !== 'period' ? (
+                // The budget's own period right above the range, so both totals
+                // can be compared at a glance.
+                <section className="budget-detail-section">
+                  <div className="panel-kicker">
+                    {t`Budget period`} · {budgetPeriodLabel(progress)}
+                  </div>
+                  <div className="budget-detail-hero">
+                    <span className="budget-detail-amount">
+                      {money(progress.spentMinor)} <small>{t`of`} {money(progress.allocatedMinor)}</small>
+                    </span>
+                    <span className={over ? 'over' : 'positive'}>
+                      {over
+                        ? t`Over by ${money(Math.abs(progress.remainingMinor))}`
+                        : t`${money(progress.remainingMinor)} left`}
+                    </span>
+                  </div>
+                  <div
+                    className="budget-bar budget-cat-bar"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(ratio * 100)}
+                    aria-label={t`${budget.title} spent`}
+                  >
+                    <div className={`budget-fill ${state}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
+                  </div>
+                </section>
+              ) : null}
+
+              <section className="budget-detail-section">
+                <div className="panel-kicker">
+                  {t`Range`} · {formatDateRange(rangeFrom, rangeTo)}
+                </div>
+                <div className="budget-detail-hero">
+                  <span className="budget-detail-amount">
+                    {money(active?.totalSpentMinor ?? 0)}
+                  </span>
+                  <span className="budget-detail-note">
+                    {t`${active?.operationCount ?? 0} operations`}
+                  </span>
+                </div>
+                {allTransactionsLink(rangeFrom, rangeTo, active?.operationCount ?? 0)}
+              </section>
+            </>
+          )}
+
+          {activeError ? (
             <div className="banner" role="alert">
-              <span>{describeError(breakdown.error, t`Could not load the breakdown.`)}</span>
-              <button type="button" className="btn ghost" onClick={breakdown.reload}>
+              <span>
+                {describeError(
+                  activeError,
+                  tab === 'range' && choice !== 'period'
+                    ? t`Could not load the range breakdown.`
+                    : t`Could not load the breakdown.`,
+                )}
+              </span>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() =>
+                  tab === 'range' && choice !== 'period'
+                    ? rangeBreakdown.reload()
+                    : periodBreakdown.reload()
+                }
+              >
                 {t`Try again`}
               </button>
             </div>
           ) : null}
 
-          {breakdown.loading && !breakdown.data ? (
+          {activeLoading && !active ? (
             <p className="budget-detail-note">{t`Loading…`}</p>
           ) : null}
 
-          {categories.length > 0 ? (
-            <section className="budget-detail-section">
-              <div className="panel-kicker">{t`Spending by category`}</div>
-              {categories.map((category) => {
-                // A split covered as a whole can leave a negative reconciliation
-                // bucket; keep the bar and share non-negative, the amount shows it.
-                const percent =
-                  totalSpent > 0
-                    ? Math.max(0, Math.round((category.spentMinor / totalSpent) * 100))
-                    : 0
-                const indent = Math.max(category.level - 1, 0) * 14
-                const url = drilldownUrl(category.categoryId)
-                const label = category.label ?? t`Uncategorized`
-                const body = (
-                  <>
-                    <div className="budget-cat-row" style={{ paddingLeft: `${indent}px` }}>
-                      <span className="budget-cat-label">{label}</span>
-                      <span className="budget-cat-pct">{formatPercent(percent, 0)}</span>
-                      <span className="budget-cat-amount">{money(category.spentMinor)}</span>
-                    </div>
-                    <div
-                      className="budget-bar budget-cat-bar"
-                      style={{ marginLeft: `${indent}px` }}
-                    >
-                      <div className="budget-fill" style={{ width: `${percent}%` }} />
-                    </div>
-                  </>
-                )
-                return url ? (
-                  <a
-                    key={category.categoryId}
-                    className="budget-cat-link"
-                    href={url}
-                    aria-label={t`Movements of ${label}`}
-                    onClick={(event) => {
-                      event.preventDefault()
-                      onNavigate(url)
-                    }}
-                  >
-                    {body}
-                  </a>
-                ) : (
-                  <div key={category.categoryId}>{body}</div>
-                )
-              })}
-            </section>
-          ) : null}
+          <section className="budget-detail-section">
+            <div className="panel-kicker">{t`Spending by category`}</div>
+            {categoryRows(activeFrom, activeTo)}
+          </section>
 
           <section className="budget-detail-section">
             <div className="panel-kicker">{t`Period amount`}</div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { i18n } from './i18n'
-import { budgetDrilldownSearch, budgetPeriodLabel } from './budgetUi'
+import { budgetDrilldownSearch, budgetPeriodLabel, currentWeekRange } from './budgetUi'
 
 describe('budget period label', () => {
   it('formats a monthly period in the active locale instead of the server text', () => {
@@ -97,5 +97,49 @@ describe('budget drill-down link', () => {
     const params = new URLSearchParams(budgetDrilldownSearch({ ...base, categoryId: 0 }))
     expect(params.get('uncategorized')).toBe('true')
     expect(params.getAll('categoryId')).toEqual([])
+  })
+
+  it('sends every category of the filter when the whole filter is opened', () => {
+    const params = new URLSearchParams(
+      budgetDrilldownSearch({
+        ...base,
+        categoryId: null,
+        criteria: {
+          categoryIds: [2, 5],
+          payeeIds: [3],
+          methodIds: [],
+          tagIds: [],
+          statuses: [],
+        },
+      }),
+    )
+    expect(params.getAll('categoryId')).toEqual(['2', '5'])
+    expect(params.getAll('payeeId')).toEqual(['3'])
+    expect(params.get('uncategorized')).toBeNull()
+    expect(params.get('from')).toBe('2026-11-01')
+    expect(params.get('to')).toBe('2026-11-30')
+  })
+
+  it('opens the whole account when an unfiltered budget opens its filter', () => {
+    const params = new URLSearchParams(
+      budgetDrilldownSearch({ ...base, categoryId: null, criteria: null }),
+    )
+    expect(params.getAll('categoryId')).toEqual([])
+    expect(params.get('uncategorized')).toBeNull()
+  })
+})
+
+describe('current week range', () => {
+  it('runs from Monday to Sunday around the given day', () => {
+    // Monday 28 December 2026 belongs to the week 28 Dec – 3 Jan.
+    expect(currentWeekRange(new Date(2026, 11, 28))).toEqual({
+      from: '2026-12-28',
+      to: '2027-01-03',
+    })
+    // Wednesday 30 December is still in the same week.
+    expect(currentWeekRange(new Date(2026, 11, 30))).toEqual({
+      from: '2026-12-28',
+      to: '2027-01-03',
+    })
   })
 })

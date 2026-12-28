@@ -256,6 +256,10 @@ export const getCategories = (signal?: AbortSignal) =>
 
 export const getPayees = (signal?: AbortSignal) => request<Payee[]>('/payees', { signal })
 
+/** Finds a payee by trimmed exact name or creates it (only called on save). */
+export const createPayee = (name: string) =>
+  request<Payee>('/payees', { method: 'POST', body: { name } })
+
 export const getTags = (signal?: AbortSignal) => request<Tag[]>('/tags', { signal })
 
 export const getMethods = (signal?: AbortSignal) => request<Method[]>('/methods', { signal })
@@ -541,11 +545,24 @@ export const getBudgetBreakdown = (
   year?: number,
   second?: number,
   signal?: AbortSignal,
+  range?: { from: string; to: string },
 ) => {
-  const query =
-    year !== undefined && second !== undefined ? `?year=${year}&second=${second}` : ''
+  let query = ''
+  if (range) {
+    query = `?from=${range.from}&to=${range.to}`
+  } else if (year !== undefined && second !== undefined) {
+    query = `?year=${year}&second=${second}`
+  }
   return request<BudgetBreakdown>(`/budgets/${id}/breakdown${query}`, { signal })
 }
+
+/** Breakdown of the budget's filter over an arbitrary date range. */
+export const getBudgetRangeBreakdown = (
+  id: number,
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+) => getBudgetBreakdown(id, undefined, undefined, signal, { from, to })
 
 // ---- App data (settings > data) -----------------------------------------
 

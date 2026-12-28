@@ -1,0 +1,2 @@
+• Web app: budgets show a range view (current week or custom dates) and open all their filtered transactions
+• Web app: new payees can be typed in the transaction editors and are created when saving

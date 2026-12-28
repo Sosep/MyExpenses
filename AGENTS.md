@@ -11,7 +11,7 @@ Read this before changing code. Detailed sources:
 
 - `/api/v1`: read endpoints plus create/update/delete for simple transactions,
   transfers and splits.
-- API routes covered on the JVM by 131 tests — 96 `ApiRoutesTest`, 15
+- API routes covered on the JVM by 136 tests — 101 `ApiRoutesTest`, 15
   `BalanceMathTest`, 4 `BreakdownSelectionTest`, 7 `CategoryBranchTest`, 5
   `LoginThrottleTest` and 4 `SessionStoreTest` — with a fake
   `WebApiDataSource` and Ktor `testApplication`. The pure balance folding and
@@ -32,17 +32,38 @@ Read this before changing code. Detailed sources:
   cancelling creates nothing. No API or Kotlin change; mock switch
   `?copy=simple|transfer|split`. Saving a copied transfer/split still needs
   device QA on the real phone.
+- Payees (`SPEC-nuevo-beneficiario-editor.md`): the Beneficiario field of the
+  simple, transfer and split editors accepts free text; a name that matches no
+  existing payee offers `Crear «X»` and stays pending, and is created **only
+  when saving** the transaction/transfer/split through `POST /api/v1/payees`
+  (find-or-create by trimmed exact name like the app's `requireParty`: `201`
+  created, `200` existing, `422` blank name). Cancelling creates nothing, the
+  same new name in several split parts is created once, and the references
+  cache is invalidated after save so the payee shows up in filters and other
+  editors. `PUT/DELETE /payees` are still pending; the mock implements the
+  POST in memory.
 - Budgets: list plus current-period progress, create/update/delete and
   per-category allocations for the current period. The summary only aggregates
   budgets that share currency and period. Account and period type are fixed on
   edit; amount edits the default allocation. A period can override the total
   (`categoryId: 0`, `oneTime: true`), and duplication plus monthly/yearly
   rollover are available.
-- Budget detail: `Detalle` (a side panel) shows progress, the period amount with
-  its origin (this period / carried over / default), the 12-month history and
-  the **budget's own** spending by category from
-  `GET /budgets/{id}/breakdown` (filter + descendants, parents rolled up, split
-  parts; zero rows hidden). `Historial` no longer exists as a separate button.
+- Budget detail: `Detalle` (a side panel) has two segmented tabs:
+  **Presupuesto** shows progress, the period amount with its origin (this
+  period / carried over / default), the 12-month history and the **budget's
+  own** spending by category from `GET /budgets/{id}/breakdown` (filter +
+  descendants, parents rolled up, split parts; zero rows hidden); **Vista de
+  rango** (`SPEC-desglose-presupuesto-rango.md`) shows the same breakdown for
+  the current week or custom dates (`Periodo` / `Esta semana` / `Fechas…`
+  chips, `from`/`to` in the breakdown endpoint with the same filter and split
+  rules), a compact `Periodo del presupuesto` block above the range total so
+  both can be compared, and the range total with its operation count. Both tabs
+  carry a compact `link` **Ver las N transacciones del filtro** (hidden when
+  the filter is one the web cannot express) that opens the transactions screen
+  with the whole budget filter — every category root, payees, methods, tags,
+  states — in the period or range dates; `operationCount` in the breakdown DTO
+  is the same count the list shows. Per-category rows keep their drill-down
+  with the active dates. `Historial` no longer exists as a separate button.
 - Portfolios: `POST/PUT /portfolios` mirror `PortfolioSetupDialog`, with the
   licence limit on the server (`409 portfolio_limit_reached`); `GET
   /portfolios/{id}/assets` returns cash, assets and the valuation at the latest

@@ -16,6 +16,7 @@ import type {
 } from '../types'
 import {
   ApiError,
+  createPayee,
   createSplit,
   createTransaction,
   createTransfer,
@@ -64,6 +65,8 @@ interface FormState {
   time: string
   valueDate: string
   payeeId: number | null
+  /** A new payee typed by the user; created only when the transaction is saved. */
+  payeeName: string | null
   categoryId: number | null
   tagIds: number[]
   comment: string
@@ -108,6 +111,7 @@ function initialFormState(
       time: transaction.time ?? nowTime(),
       valueDate: transaction.valueDate,
       payeeId: transaction.payee?.id ?? null,
+      payeeName: null,
       categoryId: transaction.category?.id ?? null,
       tagIds: transaction.tags.map((tag) => tag.id),
       comment: transaction.comment,
@@ -125,6 +129,7 @@ function initialFormState(
     time: nowTime(),
     valueDate: today,
     payeeId: null,
+    payeeName: null,
     categoryId: null,
     tagIds: [],
     comment: '',
@@ -137,6 +142,78 @@ function dateModeFor(account: Account | undefined, meta: Meta): DateMode {
   const isCash = account?.typeName === 'CASH'
   if (meta.preferences.valueDateEnabled && !isCash) return 'bookingValue'
   return meta.preferences.timeEnabled ? 'dateTime' : 'date'
+}
+
+/** Synthetic option value for a payee typed by the user and not yet created. */
+const NEW_PAYEE_VALUE = '__new_payee__'
+
+/**
+ * The options of a payee picker, including the pending new payee (if any) so
+ * the field shows its name once chosen.
+ */
+function payeeOptions(payees: Payee[], newPayeeName: string | null) {
+  const options = [
+    { value: '', label: t`None` },
+    ...payees.map((payee) => ({ value: String(payee.id), label: payee.name })),
+  ]
+  if (newPayeeName) options.push({ value: NEW_PAYEE_VALUE, label: newPayeeName })
+  return options
+}
+
+/**
+ * Resolves a pending payee name on save, like the app's `requireParty`: the
+ * server finds it by trimmed exact name or creates it. Names are deduplicated
+ * within one save so a split with the same new payee in several parts creates
+ * it once.
+ */
+async function resolvePayeeId(
+  payeeId: number | null,
+  payeeName: string | null,
+  cache: Map<string, number>,
+): Promise<number | null> {
+  if (payeeId !== null) return payeeId
+  const name = payeeName?.trim()
+  if (!name) return null
+  const cached = cache.get(name)
+  if (cached !== undefined) return cached
+  const created = await createPayee(name)
+  cache.set(name, created.id)
+  return created.id
+}
+
+function PayeeField({
+  ariaLabel,
+  payees,
+  payeeId,
+  payeeName,
+  onChange,
+  error,
+}: {
+  ariaLabel?: string
+  payees: Payee[]
+  payeeId: number | null
+  payeeName: string | null
+  onChange: (payeeId: number | null, payeeName: string | null) => void
+  error?: string
+}) {
+  return (
+    <label className="field">
+      <span className="field-label">{t`Payee`}</span>
+      <SearchSelect
+        ariaLabel={ariaLabel ?? t`Payee`}
+        value={payeeName ? NEW_PAYEE_VALUE : payeeId === null ? '' : String(payeeId)}
+        options={payeeOptions(payees, payeeName)}
+        createLabel={(name) => t`Create “${name}”`}
+        onCreate={(name) => onChange(null, name)}
+        onChange={(value) => {
+          if (value === NEW_PAYEE_VALUE) return
+          if (value === '') onChange(null, null)
+          else onChange(Number(value), null)
+        }}
+      />
+      {error ? <span className="field-error">{error}</span> : null}
+    </label>
+  )
 }
 
 /** A copy is a new transaction about today, like the app's clone. */
@@ -443,23 +520,23 @@ function TransactionForm({
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0 || parsed === null) return
 
-    const payload: TransactionWrite = {
-      accountId: state.accountId,
-      amountMinor: state.sign * parsed,
-      date: state.date,
-      time: dateMode === 'dateTime' ? state.time : null,
-      valueDate: dateMode === 'bookingValue' ? state.valueDate : null,
-      payeeId: state.payeeId,
-      categoryId: state.categoryId,
-      tagIds: state.tagIds,
-      comment: state.comment,
-      methodId: state.methodId,
-      referenceNumber: state.referenceNumber.trim() || null,
-    }
-
     setSaving(true)
     setSubmitError(null)
     try {
+      const payeeId = await resolvePayeeId(state.payeeId, state.payeeName, new Map())
+      const payload: TransactionWrite = {
+        accountId: state.accountId,
+        amountMinor: state.sign * parsed,
+        date: state.date,
+        time: dateMode === 'dateTime' ? state.time : null,
+        valueDate: dateMode === 'bookingValue' ? state.valueDate : null,
+        payeeId,
+        categoryId: state.categoryId,
+        tagIds: state.tagIds,
+        comment: state.comment,
+        methodId: state.methodId,
+        referenceNumber: state.referenceNumber.trim() || null,
+      }
       if (mode !== 'edit') {
         await createTransaction(payload)
       } else if (id !== undefined) {
@@ -472,7 +549,8 @@ function TransactionForm({
         if (cause.fields) {
           const mapped: Record<string, string> = {}
           Object.entries(cause.fields).forEach(([key, message]) => {
-            const field = key === 'amountMinor' ? 'amount' : key === 'tagIds' ? 'tags' : key
+            const field =
+              key === 'amountMinor' ? 'amount' : key === 'tagIds' ? 'tags' : key === 'name' ? 'payee' : key
             mapped[field] = message
           })
           setErrors(mapped)
@@ -632,21 +710,15 @@ function TransactionForm({
           ) : null}
 
           <div className="form-row">
-            <label className="field">
-              <span className="field-label">{t`Payee`}</span>
-              <SearchSelect
-                ariaLabel={t`Payee`}
-                value={state.payeeId === null ? '' : String(state.payeeId)}
-                options={[
-                  { value: '', label: t`None` },
-                  ...refs.payees.map((payee) => ({
-                    value: String(payee.id),
-                    label: payee.name,
-                  })),
-                ]}
-                onChange={(value) => update('payeeId', value ? Number(value) : null)}
-              />
-            </label>
+            <PayeeField
+              payees={refs.payees}
+              payeeId={state.payeeId}
+              payeeName={state.payeeName}
+              onChange={(payeeId, payeeName) =>
+                setState((previous) => ({ ...previous, payeeId, payeeName }))
+              }
+              error={errors.payee}
+            />
             {methods.length > 0 ? (
               <label className="field">
                 <span className="field-label">{t`Method`}</span>
@@ -752,6 +824,8 @@ interface TransferState {
   time: string
   valueDate: string
   payeeId: number | null
+  /** A new payee typed by the user; created only when the transfer is saved. */
+  payeeName: string | null
   methodId: number | null
   comment: string
   referenceNumber: string
@@ -783,6 +857,7 @@ function transferInitialState(
       time: transaction.time ?? nowTime(),
       valueDate: transaction.valueDate,
       payeeId: transaction.payee?.id ?? null,
+      payeeName: null,
       methodId: transaction.method?.id ?? null,
       comment: transaction.comment,
       referenceNumber: transaction.referenceNumber ?? '',
@@ -799,6 +874,7 @@ function transferInitialState(
     time: nowTime(),
     valueDate: today,
     payeeId: null,
+    payeeName: null,
     methodId: null,
     comment: '',
     referenceNumber: '',
@@ -861,21 +937,22 @@ function TransferForm({
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0 || parsed === null) return
 
-    const payload: TransferWrite = {
-      fromAccountId: state.fromAccountId,
-      toAccountId: state.toAccountId,
-      amountMinor: parsed,
-      date: state.date,
-      time: dateMode === 'dateTime' ? state.time : null,
-      valueDate: dateMode === 'bookingValue' ? state.valueDate : null,
-      payeeId: state.payeeId,
-      comment: state.comment,
-      methodId: state.methodId,
-      referenceNumber: state.referenceNumber.trim() || null,
-    }
     setSaving(true)
     setSubmitError(null)
     try {
+      const payeeId = await resolvePayeeId(state.payeeId, state.payeeName, new Map())
+      const payload: TransferWrite = {
+        fromAccountId: state.fromAccountId,
+        toAccountId: state.toAccountId,
+        amountMinor: parsed,
+        date: state.date,
+        time: dateMode === 'dateTime' ? state.time : null,
+        valueDate: dateMode === 'bookingValue' ? state.valueDate : null,
+        payeeId,
+        comment: state.comment,
+        methodId: state.methodId,
+        referenceNumber: state.referenceNumber.trim() || null,
+      }
       if (mode !== 'edit') {
         await createTransfer(payload)
       } else if (id !== undefined) {
@@ -885,7 +962,13 @@ function TransferForm({
     } catch (cause) {
       if (cause instanceof ApiError) {
         setSubmitError(describeError(cause, t`Could not save the transfer.`))
-        if (cause.fields) setErrors(cause.fields)
+        if (cause.fields) {
+          const mapped: Record<string, string> = {}
+          Object.entries(cause.fields).forEach(([key, message]) => {
+            mapped[key === 'name' ? 'payee' : key] = message
+          })
+          setErrors(mapped)
+        }
       } else {
         setSubmitError(describeError(cause, t`Could not save the transfer.`))
       }
@@ -1017,21 +1100,15 @@ function TransferForm({
       </div>
 
       <div className="form-row">
-        <label className="field">
-          <span className="field-label">{t`Payee`}</span>
-          <SearchSelect
-            ariaLabel={t`Payee`}
-            value={state.payeeId === null ? '' : String(state.payeeId)}
-            options={[
-              { value: '', label: t`None` },
-              ...refs.payees.map((payee) => ({
-                value: String(payee.id),
-                label: payee.name,
-              })),
-            ]}
-            onChange={(value) => update('payeeId', value ? Number(value) : null)}
-          />
-        </label>
+        <PayeeField
+          payees={refs.payees}
+          payeeId={state.payeeId}
+          payeeName={state.payeeName}
+          onChange={(payeeId, payeeName) =>
+            setState((previous) => ({ ...previous, payeeId, payeeName }))
+          }
+          error={errors.payee}
+        />
         {methods.length > 0 ? (
           <label className="field">
             <span className="field-label">{t`Method`}</span>
@@ -1084,6 +1161,8 @@ interface SplitPartState {
   amount: string
   categoryId: number | null
   payeeId: number | null
+  /** A new payee typed for this part; created only when the split is saved. */
+  payeeName: string | null
   tagIds: number[]
   comment: string
   methodId: number | null
@@ -1097,6 +1176,8 @@ interface SplitState {
   time: string
   valueDate: string
   payeeId: number | null
+  /** A new payee typed for the split; created only when the split is saved. */
+  payeeName: string | null
   methodId: number | null
   tagIds: number[]
   comment: string
@@ -1122,6 +1203,7 @@ function emptySplitPart(): SplitPartState {
     amount: '',
     categoryId: null,
     payeeId: null,
+    payeeName: null,
     tagIds: [],
     comment: '',
     methodId: null,
@@ -1136,6 +1218,7 @@ function splitPartState(part: SplitPart, fractionDigits: number): SplitPartState
     amount: signedAmountInput(part.amountMinor, fractionDigits),
     categoryId: part.category?.id ?? null,
     payeeId: part.payee?.id ?? null,
+    payeeName: null,
     tagIds: part.tags.map((tag) => tag.id),
     comment: part.comment,
     methodId: part.method?.id ?? null,
@@ -1156,6 +1239,7 @@ function splitInitialState(
       time: transaction.time ?? nowTime(),
       valueDate: transaction.valueDate,
       payeeId: transaction.payee?.id ?? null,
+      payeeName: null,
       methodId: transaction.method?.id ?? null,
       tagIds: transaction.tags.map((tag) => tag.id),
       comment: transaction.comment,
@@ -1174,6 +1258,7 @@ function splitInitialState(
     time: nowTime(),
     valueDate: today,
     payeeId: null,
+    payeeName: null,
     methodId: null,
     tagIds: [],
     comment: '',
@@ -1284,31 +1369,36 @@ function SplitForm({
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0 || parentMinor === null) return
 
-    const payload: SplitWrite = {
-      accountId: state.accountId,
-      amountMinor: parentMinor,
-      date: state.date,
-      time: dateMode === 'dateTime' ? state.time : null,
-      valueDate: dateMode === 'bookingValue' ? state.valueDate : null,
-      payeeId: state.payeeId,
-      comment: state.comment,
-      methodId: state.methodId,
-      referenceNumber: state.referenceNumber.trim() || null,
-      tagIds: state.tagIds,
-      parts: state.parts.map((part, index) => ({
-        id: part.id && part.id > 0 ? part.id : undefined,
-        amountMinor: partValues[index] ?? 0,
-        categoryId: part.categoryId,
-        payeeId: part.payeeId,
-        tagIds: part.tagIds,
-        comment: part.comment,
-        methodId: part.methodId,
-        referenceNumber: part.referenceNumber.trim() || null,
-      })),
-    }
     setSaving(true)
     setSubmitError(null)
     try {
+      const payeeCache = new Map<string, number>()
+      const payeeId = await resolvePayeeId(state.payeeId, state.payeeName, payeeCache)
+      const partPayeeIds = await Promise.all(
+        state.parts.map((part) => resolvePayeeId(part.payeeId, part.payeeName, payeeCache)),
+      )
+      const payload: SplitWrite = {
+        accountId: state.accountId,
+        amountMinor: parentMinor,
+        date: state.date,
+        time: dateMode === 'dateTime' ? state.time : null,
+        valueDate: dateMode === 'bookingValue' ? state.valueDate : null,
+        payeeId,
+        comment: state.comment,
+        methodId: state.methodId,
+        referenceNumber: state.referenceNumber.trim() || null,
+        tagIds: state.tagIds,
+        parts: state.parts.map((part, index) => ({
+          id: part.id && part.id > 0 ? part.id : undefined,
+          amountMinor: partValues[index] ?? 0,
+          categoryId: part.categoryId,
+          payeeId: partPayeeIds[index] ?? null,
+          tagIds: part.tagIds,
+          comment: part.comment,
+          methodId: part.methodId,
+          referenceNumber: part.referenceNumber.trim() || null,
+        })),
+      }
       if (mode !== 'edit') {
         await createSplit(payload)
       } else if (id !== undefined) {
@@ -1318,7 +1408,13 @@ function SplitForm({
     } catch (cause) {
       if (cause instanceof ApiError) {
         setSubmitError(describeError(cause, t`Could not save the split.`))
-        if (cause.fields) setErrors(cause.fields)
+        if (cause.fields) {
+          const mapped: Record<string, string> = {}
+          Object.entries(cause.fields).forEach(([key, message]) => {
+            mapped[key === 'name' ? 'payee' : key] = message
+          })
+          setErrors(mapped)
+        }
       } else {
         setSubmitError(describeError(cause, t`Could not save the split.`))
       }
@@ -1450,21 +1546,15 @@ function SplitForm({
             </div>
 
             <div className="form-row">
-              <label className="field">
-                <span className="field-label">{t`Payee`}</span>
-                <SearchSelect
-                  ariaLabel={t`Payee`}
-                  value={state.payeeId === null ? '' : String(state.payeeId)}
-                  options={[
-                    { value: '', label: t`None` },
-                    ...refs.payees.map((payee) => ({
-                      value: String(payee.id),
-                      label: payee.name,
-                    })),
-                  ]}
-                  onChange={(value) => update('payeeId', value ? Number(value) : null)}
-                />
-              </label>
+              <PayeeField
+                payees={refs.payees}
+                payeeId={state.payeeId}
+                payeeName={state.payeeName}
+                onChange={(payeeId, payeeName) =>
+                  setState((previous) => ({ ...previous, payeeId, payeeName }))
+                }
+                error={errors.payee}
+              />
               {methods.length > 0 ? (
                 <label className="field">
                   <span className="field-label">{t`Method`}</span>
@@ -1583,21 +1673,20 @@ function SplitForm({
                 onChange={(value) => updatePart('categoryId', value ? Number(value) : null)}
               />
             </label>
-            <label className="field">
-              <span className="field-label">{t`Payee`}</span>
-              <SearchSelect
-                ariaLabel={t`Part payee`}
-                value={selected.payeeId === null ? '' : String(selected.payeeId)}
-                options={[
-                  { value: '', label: t`None` },
-                  ...refs.payees.map((payee) => ({
-                    value: String(payee.id),
-                    label: payee.name,
-                  })),
-                ]}
-                onChange={(value) => updatePart('payeeId', value ? Number(value) : null)}
-              />
-            </label>
+            <PayeeField
+              ariaLabel={t`Part payee`}
+              payees={refs.payees}
+              payeeId={selected.payeeId}
+              payeeName={selected.payeeName}
+              onChange={(payeeId, payeeName) =>
+                setState((previous) => ({
+                  ...previous,
+                  parts: previous.parts.map((part) =>
+                    part.key === selected.key ? { ...part, payeeId, payeeName } : part,
+                  ),
+                }))
+              }
+            />
             {methods.length > 0 ? (
               <label className="field">
                 <span className="field-label">{t`Method`}</span>

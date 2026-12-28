@@ -76,6 +76,18 @@ class ApiRoutes(
             get("/payees") {
                 call.respond(dataSource.payees())
             }
+            post("/payees") {
+                val result = dataSource.createPayee(call.receive<PayeeWriteDto>())
+                if (result.created) {
+                    call.response.headers.append(
+                        HttpHeaders.Location,
+                        "/api/v1/payees/${result.payee.id}"
+                    )
+                    call.respond(HttpStatusCode.Created, result.payee)
+                } else {
+                    call.respond(HttpStatusCode.OK, result.payee)
+                }
+            }
             get("/tags") {
                 call.respond(dataSource.tags())
             }
@@ -474,13 +486,34 @@ class ApiRoutes(
             }
             get("/budgets/{id}/breakdown") {
                 val id = call.requirePathId()
-                val period = call.budgetPeriod(dataSource, id)
-                val breakdown = dataSource.budgetBreakdown(id, period?.first, period?.second)
-                    ?: throw ApiException(
-                        HttpStatusCode.NotFound,
-                        "budget_not_found",
-                        "Budget not found"
+                val from = call.dateParam("from")
+                val to = call.dateParam("to")
+                if ((from == null) != (to == null)) {
+                    throw ApiException(
+                        HttpStatusCode.BadRequest,
+                        "invalid_range",
+                        "from and to must be sent together"
                     )
+                }
+                if (from != null && to != null && from > to) {
+                    throw ApiException(
+                        HttpStatusCode.BadRequest,
+                        "invalid_range",
+                        "from must be on or before to"
+                    )
+                }
+                val period = if (from == null) call.budgetPeriod(dataSource, id) else null
+                val breakdown = dataSource.budgetBreakdown(
+                    id,
+                    period?.first,
+                    period?.second,
+                    from,
+                    to
+                ) ?: throw ApiException(
+                    HttpStatusCode.NotFound,
+                    "budget_not_found",
+                    "Budget not found"
+                )
                 call.respond(breakdown)
             }
             put("/budgets/{id}/allocations") {

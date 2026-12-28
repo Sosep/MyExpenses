@@ -380,6 +380,9 @@ espacio para no quedar tapado.
   panel es una entrada de historial: atrás lo cierra. Si dos se apilan (detalle
   y editor), `Esc` y atrás cierran solo el superior.
 - En móvil, el panel pasa a página completa.
+- Un panel de lectura puede llevar pestañas segmentadas al principio del cuerpo
+  (p. ej. `Presupuesto` · `Vista de rango` en el detalle de presupuesto); la
+  cabecera y el pie sticky no cambian.
 
 ### Toasts y banners
 
@@ -708,9 +711,27 @@ November 2026                     All budgets
 - La asignación por categorías se edita en el mismo panel: lista con sangría por
   nivel y un importe por categoría para el periodo actual. Se guarda junto al
   presupuesto. El rollover sigue en la app Android.
-- `Detalle` abre un panel de lectura (mismo patrón `panel`, 380-420 px) con el
-  progreso, el gasto por categoría, el importe del periodo y los últimos 12
-  meses. Sustituye al antiguo botón `Historial`: una sola puerta al detalle.
+- `Detalle` abre un panel de lectura (mismo patrón `panel`, 380-420 px) con dos
+  pestañas segmentadas (`Presupuesto` · `Vista de rango`). La primera es el
+  panel de siempre: progreso del periodo, gasto por categoría, importe del
+  periodo y últimos 12 meses. Sustituye al antiguo botón `Historial`: una sola
+  puerta al detalle.
+- `Vista de rango` sirve para saber cómo va el presupuesto en la semana actual o
+  en fechas concretas sin dividir el presupuesto: chips `Periodo` · `Esta
+  semana` (lunes–domingo en curso) · `Fechas…` (dos `input type=date`), total
+  del rango y número de operaciones, y el mismo reparto por categoría con las
+  filas enlazadas a los movimientos **de ese rango**. Encima del total del rango
+  va un bloque compacto `Periodo del presupuesto` (gastado de asignado,
+  restante y barra) para comparar ambos totales de un vistazo; con el chip
+  `Periodo` ese bloque se omite.
+- En **ambas** pestañas, bajo el héroe, un enlace compacto (`class="link"`, sin
+  botón) `Ver las N transacciones del filtro` abre la lista de transacciones
+  con todo el filtro del presupuesto (cada categoría raíz —la API expande a su
+  rama—, comercios, métodos, etiquetas y estados) y las fechas del periodo o
+  del rango como rango personalizado. El `N` viene de `operationCount` del
+  servidor; si el presupuesto tiene un filtro que la web no puede expresar, el
+  enlace no se muestra. Las filas siguen enlazando a su categoría con las
+  mismas fechas.
 - El reparto lista solo categorías con gasto y **no anuncia las que quedan a
   cero**. Con jerarquía, la madre va arriba con su total y las hijas debajo con
   sangría; la cifra de la madre ya incluye a las hijas, de modo que el total

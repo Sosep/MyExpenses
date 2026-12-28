@@ -21,6 +21,7 @@ import org.totschnig.myexpenses.provider.KEY_BUDGETID
 import org.totschnig.myexpenses.provider.KEY_BUDGET_ROLLOVER_NEXT
 import org.totschnig.myexpenses.provider.KEY_BUDGET_ROLLOVER_PREVIOUS
 import org.totschnig.myexpenses.provider.KEY_CATID
+import org.totschnig.myexpenses.provider.KEY_DATE
 import org.totschnig.myexpenses.provider.KEY_GROUPING
 import org.totschnig.myexpenses.provider.KEY_LABEL
 import org.totschnig.myexpenses.provider.KEY_ONE_TIME
@@ -56,6 +57,7 @@ import org.totschnig.myexpenses.viewmodel.data.BudgetProgress
 import org.totschnig.myexpenses.viewmodel.data.DateInfo
 import org.totschnig.myexpenses.viewmodel.data.DateInfoExtra
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 
@@ -132,6 +134,67 @@ suspend fun Repository.sumLoaderForBudget(
         it.getSelectionArgs(true)
     }
     return Triple(sumBuilder.build(), filterClause, selectionArgs)
+}
+
+/**
+ * Sum loader for the budget over an arbitrary date range (the web range view).
+ * Keeps the same split strategy and saved filter as [sumLoaderForBudget], so
+ * a split covered as a whole counts its parent total and the range total uses
+ * the budget's own rules.
+ */
+suspend fun Repository.sumLoaderForBudgetRange(
+    budget: Budget,
+    aggregateNeutral: Boolean,
+    from: LocalDate,
+    to: LocalDate,
+): Triple<Uri, String, Array<String>?> {
+    val sumBuilder = TransactionProvider.TRANSACTIONS_SUM_URI.buildUpon()
+    budget.queryParameter?.let {
+        sumBuilder.appendQueryParameter(it.first, it.second)
+    }
+    sumBuilder.appendQueryParameter(
+        TransactionProvider.QUERY_PARAMETER_AGGREGATE_NEUTRAL,
+        aggregateNeutral.toString()
+    )
+    sumBuilder.appendQueryParameter(
+        TransactionProvider.QUERY_PARAMETER_SPLIT_STRATEGY,
+        SplitStrategy.TOTAL_IF_ALL_PARTS_MATCH.name
+    )
+    val zone = ZoneId.systemDefault()
+    var filterClause = "$KEY_DATE >= ? AND $KEY_DATE < ?"
+    val args = mutableListOf(
+        from.atStartOfDay(zone).toEpochSecond().toString(),
+        to.plusDays(1).atStartOfDay(zone).toEpochSecond().toString()
+    )
+    val filterPersistence =
+        FilterPersistence(dataStore, prefNameForCriteria(budget.id))
+    val criteria = filterPersistence.getValue()
+    if (criteria != null) {
+        filterClause += " AND " + criteria.getSelectionForParts()
+        args.addAll(criteria.getSelectionArgs(true).toList())
+    }
+    return Triple(sumBuilder.build(), filterClause, args.toTypedArray())
+}
+
+/** Spending of the budget (filter and split rules included) in [from]..[to]. */
+suspend fun Repository.budgetRangeSpent(
+    budget: Budget,
+    from: LocalDate,
+    to: LocalDate,
+): Long {
+    val aggregateNeutral = dataStore.data.first()[aggregateNeutralPrefKey(budget.id)] == true
+    val (sumUri, sumSelection, sumSelectionArguments) =
+        sumLoaderForBudgetRange(budget, aggregateNeutral, from, to)
+    val spent = contentResolver.query(
+        sumUri,
+        arrayOf(KEY_SUM_EXPENSES),
+        sumSelection,
+        sumSelectionArguments,
+        null
+    ).use {
+        if (it?.moveToFirst() != true) 0 else it.getLong(0)
+    }
+    return -spent
 }
 
 private fun buildDateFilterClauseCurrentPeriod(budget: Budget): String {
