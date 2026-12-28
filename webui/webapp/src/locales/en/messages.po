@@ -1083,6 +1083,10 @@ msgstr "Dates…"
 msgid "Day"
 msgstr "Day"
 
+#: src/components/DateField.tsx
+msgid "dd/mm/yyyy"
+msgstr "dd/mm/yyyy"
+
 #: src/components/reports/BalanceCard.tsx
 msgid "Debts"
 msgstr "Debts"
@@ -1657,6 +1661,10 @@ msgstr "Last 12 months"
 #: src/components/Transactions.tsx
 msgid "Last 3 months"
 msgstr "Last 3 months"
+
+#: src/components/BudgetDetailPanel.tsx
+msgid "Last 7 days"
+msgstr "Last 7 days"
 
 #: src/components/reports/SummaryTab.tsx
 msgid "Last manual valuation"
@@ -2902,7 +2910,6 @@ msgstr "This portfolio has no products."
 msgid "This quarter"
 msgstr "This quarter"
 
-#: src/components/BudgetDetailPanel.tsx
 #: src/components/reports/ReportsSection.tsx
 msgid "This week"
 msgstr "This week"

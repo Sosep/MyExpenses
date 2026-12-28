@@ -1,0 +1,2 @@
+• Web app: dates and times are typed text fields (dd/mm/aaaa, HH:MM) with auto-formatting
+• Web app: budget range and transaction custom dates default to the last 7 days

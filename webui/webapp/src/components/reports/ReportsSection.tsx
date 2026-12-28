@@ -24,6 +24,7 @@ import {
   safeRange,
 } from '../../reportUi'
 import { AccountsTab } from './AccountsTab'
+import { DateField } from '../DateField'
 import type { BalanceMode } from './BalanceCard'
 import { BudgetsTab } from './BudgetsTab'
 import { FlowsTab } from './FlowsTab'
@@ -333,22 +334,18 @@ export function ReportsSection({
               <>
                 <label className="field compact-field">
                   <span>{t`From`}</span>
-                  <input
-                    type="date"
+                  <DateField
+                    ariaLabel={t`From`}
                     value={custom.from}
-                    onChange={(event) =>
-                      updateCustom({ ...custom, from: event.target.value })
-                    }
+                    onChange={(iso) => updateCustom({ ...custom, from: iso })}
                   />
                 </label>
                 <label className="field compact-field">
                   <span>{t`To`}</span>
-                  <input
-                    type="date"
+                  <DateField
+                    ariaLabel={t`To`}
                     value={custom.to}
-                    onChange={(event) =>
-                      updateCustom({ ...custom, to: event.target.value })
-                    }
+                    onChange={(iso) => updateCustom({ ...custom, to: iso })}
                   />
                 </label>
               </>

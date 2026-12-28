@@ -191,7 +191,7 @@ describe('report URL state', () => {
     await waitFor(() =>
       expect(getReportSummary).toHaveBeenCalledWith(1, '2026-01-01', '2026-01-31', {}),
     )
-    expect(screen.getByDisplayValue('2026-01-01')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('01/01/2026')).toBeInTheDocument()
     const params = new URLSearchParams(window.location.search)
     expect(params.get('from')).toBe('2026-01-01')
     expect(params.get('to')).toBe('2026-01-31')

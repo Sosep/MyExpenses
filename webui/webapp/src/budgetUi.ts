@@ -121,16 +121,3 @@ export function budgetDrilldownSearch(drilldown: BudgetDrilldown): string {
   }
   return `?${params.toString()}`
 }
-
-/** Monday to Sunday (ISO) of the week that contains [today]. */
-export function currentWeekRange(today: Date = new Date()): { from: string; to: string } {
-  const isoOf = (date: Date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-      date.getDate(),
-    ).padStart(2, '0')}`
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
-  const sunday = new Date(monday)
-  sunday.setDate(monday.getDate() + 6)
-  return { from: isoOf(monday), to: isoOf(sunday) }
-}

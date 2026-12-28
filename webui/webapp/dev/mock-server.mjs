@@ -868,19 +868,13 @@ const history = [
   }),
 )
 
-// A handful of expenses in the current week (Monday onwards), so the budget
-// range view has data under “This week” whenever the mock runs.
-const weekStart = (() => {
-  const date = new Date(year, month - 1, now.getDate())
-  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
-  return date
-})()
-const weekDay = (offset) => {
-  const date = new Date(weekStart)
-  date.setDate(weekStart.getDate() + offset)
+// A handful of expenses in the last 7 days (today included), so the budget
+// range view has data under “Últimos 7 días” whenever the mock runs.
+const daysAgo = (days) => {
+  const date = new Date(year, month - 1, now.getDate() - days)
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
-const weekDate = (offset) => ({ date: weekDay(offset), valueDate: weekDay(offset) })
+const weekDate = (days) => ({ date: daysAgo(days), valueDate: daysAgo(days) })
 const thisWeek = [
   tx({
     id: 500,

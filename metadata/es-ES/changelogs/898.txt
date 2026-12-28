@@ -1,0 +1,2 @@
+• Web app: fechas y horas como campos de texto (dd/mm/aaaa, HH:MM) con autoformato
+• Web app: el rango de presupuestos y las fechas personalizadas de transacciones parten de los últimos 7 días

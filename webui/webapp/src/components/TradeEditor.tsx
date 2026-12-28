@@ -23,6 +23,7 @@ import {
 import type { Funding } from '../tradeUi'
 import { isTopPanel, useFocusTrap } from '../useFocusTrap'
 import { SearchSelect } from './SearchSelect'
+import { DateField, TimeField } from './DateField'
 import { IconX } from './Icons'
 
 interface TradeEditorProps {
@@ -417,24 +418,22 @@ export function TradeEditor({
           <div className="form-row">
             <label className="field">
               <span className="field-label">{t`Date`}</span>
-              <input
-                type="date"
-                className="input"
-                aria-label={t`Date`}
+              <DateField
+                ariaLabel={t`Date`}
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                invalid={Boolean(errors.date)}
+                onChange={setDate}
               />
               {errors.date ? <span className="field-error">{errors.date}</span> : null}
             </label>
             {meta.preferences.timeEnabled ? (
               <label className="field">
                 <span className="field-label">{t`Time`}</span>
-                <input
-                  type="time"
-                  className={`input ${errors.time ? 'invalid' : ''}`}
-                  aria-label={t`Time`}
+                <TimeField
+                  ariaLabel={t`Time`}
                   value={time}
-                  onChange={(event) => setTime(event.target.value)}
+                  invalid={Boolean(errors.time)}
+                  onChange={setTime}
                 />
                 {errors.time ? <span className="field-error">{errors.time}</span> : null}
               </label>

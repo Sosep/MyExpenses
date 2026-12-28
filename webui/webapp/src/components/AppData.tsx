@@ -51,6 +51,7 @@ import { useHistoryPanel } from '../navigation'
 import { useAmounts } from '../privacy'
 import { useFocusTrap } from '../useFocusTrap'
 import { SearchSelect } from './SearchSelect'
+import { DateField } from './DateField'
 import { IconX } from './Icons'
 
 type Tab = 'categories' | 'methods' | 'tags' | 'currencies' | 'prices'
@@ -1248,13 +1249,11 @@ function PriceEditor({
     >
       <label className="field">
         <span className="field-label">{t`Date`}</span>
-        <input
-          type="date"
-          className="input"
-          aria-label={t`Date`}
+        <DateField
+          ariaLabel={t`Date`}
           value={date}
           disabled={price !== null}
-          onChange={(event) => setDate(event.target.value)}
+          onChange={setDate}
         />
       </label>
       <label className="field">

@@ -8,6 +8,7 @@ import { Money } from '../../privacy'
 import type { ReportBalanceRange } from '../../preferences'
 import { sumLastBalances } from '../../reportUi'
 import { MultiPicker } from '../MultiPicker'
+import { DateField } from '../DateField'
 import { LineChart } from '../LineChart'
 import type { LineSeries } from '../LineChart'
 import { Card } from './shared'
@@ -231,18 +232,18 @@ export function BalanceCard({
           <>
             <label className="field compact-field">
               <span>{t`From`}</span>
-              <input
-                type="date"
+              <DateField
+                ariaLabel={t`From`}
                 value={custom.from}
-                onChange={(event) => onCustom({ ...custom, from: event.target.value })}
+                onChange={(iso) => onCustom({ ...custom, from: iso })}
               />
             </label>
             <label className="field compact-field">
               <span>{t`To`}</span>
-              <input
-                type="date"
+              <DateField
+                ariaLabel={t`To`}
                 value={custom.to}
-                onChange={(event) => onCustom({ ...custom, to: event.target.value })}
+                onChange={(iso) => onCustom({ ...custom, to: iso })}
               />
             </label>
           </>

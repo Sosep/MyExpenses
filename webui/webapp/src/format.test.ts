@@ -11,6 +11,7 @@ import {
   formatMonthKey,
   formatMonthShort,
   formatPercent,
+  lastDaysRange,
   monthRange,
   parseAmountMinor,
   parseIsoDate,
@@ -69,6 +70,21 @@ describe('dates', () => {
   it('moves across years', () => {
     expect(addMonths('2026-01', -1)).toBe('2025-12')
     expect(addMonths('2026-12', 1)).toBe('2027-01')
+  })
+
+  it('builds the last N days ending today, crossing months and years', () => {
+    expect(lastDaysRange(7, new Date(2026, 11, 28))).toEqual({
+      from: '2026-12-22',
+      to: '2026-12-28',
+    })
+    expect(lastDaysRange(7, new Date(2027, 0, 3))).toEqual({
+      from: '2026-12-28',
+      to: '2027-01-03',
+    })
+    expect(lastDaysRange(1, new Date(2026, 11, 28))).toEqual({
+      from: '2026-12-28',
+      to: '2026-12-28',
+    })
   })
 })
 

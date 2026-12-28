@@ -275,6 +275,14 @@ espacio para no quedar tapado.
 - Importe: alineado a la derecha, tabular, con signo; el símbolo de divisa queda
   fijo a la izquierda o en la cabecera de la columna.
 - Fecha: `YYYY-MM-DD` internamente; se muestra con `Intl` ("17 Nov 2026").
+- Campos de fecha y hora: **texto** (`DateField` / `TimeField`), nunca
+  `input[type=date]`/`type=time` nativos. Fecha visible `dd/mm/aaaa` y hora
+  `HH:MM`, con `inputMode="numeric"`, placeholder `dd/mm/aaaa`/`HH:MM` y
+  autoformato mientras se teclea (`31122026` → `31/12/2026`, `1230` →
+  `12:30`); se puede pegar una fecha ISO o local. Solo se emite un valor
+  válido (fecha real y dentro de `min`/`max`, hora 00–23/00–59); si el texto
+  queda incompleto o imposible el campo se marca `invalid` +
+  `aria-invalid="true"`, conserva lo tecleado y no emite valor (vacío).
 - Selector: chevron a la derecha; búsqueda cuando hay más de 8 opciones.
 - Etiquetas: chips dentro del campo, con `#` y botón de quitar.
 
@@ -716,14 +724,15 @@ November 2026                     All budgets
   panel de siempre: progreso del periodo, gasto por categoría, importe del
   periodo y últimos 12 meses. Sustituye al antiguo botón `Historial`: una sola
   puerta al detalle.
-- `Vista de rango` sirve para saber cómo va el presupuesto en la semana actual o
-  en fechas concretas sin dividir el presupuesto: chips `Periodo` · `Esta
-  semana` (lunes–domingo en curso) · `Fechas…` (dos `input type=date`), total
-  del rango y número de operaciones, y el mismo reparto por categoría con las
-  filas enlazadas a los movimientos **de ese rango**. Encima del total del rango
-  va un bloque compacto `Periodo del presupuesto` (gastado de asignado,
-  restante y barra) para comparar ambos totales de un vistazo; con el chip
-  `Periodo` ese bloque se omite.
+- `Vista de rango` sirve para saber cómo va el presupuesto en los últimos 7 días
+  o en fechas concretas sin dividir el presupuesto: chips `Periodo` · `Últimos
+  7 días` (por defecto: `hoy − 6` → `hoy`) · `Fechas…` (dos `DateField`, que
+  arrancan con ese mismo rango de 7 días), total del rango y número de
+  operaciones, y el mismo reparto por categoría con las filas enlazadas a los
+  movimientos **de ese rango**. Encima del total del rango va un bloque compacto
+  `Periodo del presupuesto` (gastado de asignado, restante y barra) para
+  comparar ambos totales de un vistazo; con el chip `Periodo` ese bloque se
+  omite.
 - En **ambas** pestañas, bajo el héroe, un enlace compacto (`class="link"`, sin
   botón) `Ver las N transacciones del filtro` abre la lista de transacciones
   con todo el filtro del presupuesto (cada categoría raíz —la API expande a su

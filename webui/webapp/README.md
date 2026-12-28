@@ -9,6 +9,9 @@ Corte actual: lectura y escritura simple, transferencias, divididas, ficheros,
 presupuestos e informes.
 
 - Login con la contraseña del Web UI; el servidor la cambia por una cookie de sesión `HttpOnly`.
+- Fechas y horas como campos de texto (`dd/mm/aaaa`, `HH:MM`) con autoformato al
+  teclear y teclado numérico, en toda la app; los rangos personalizados parten
+  de los últimos 7 días (`hoy − 6` → `hoy`).
 - Dashboard: patrimonio de la cuenta, ingresos/gastos/ahorro del mes,
   tendencia de 12 meses y últimas transacciones.
 - Transacciones: navegación por mes, filtro ingreso/gasto, paginación,
@@ -149,8 +152,9 @@ MOCK_PORT=4191 MOCK_QA_SEED=1 npm run mock
   `operationCount` para el enlace `Ver las N transacciones del filtro`.
 - El mismo endpoint acepta `from`/`to` (vista de rango): total y reparto del
   filtro guardado entre dos fechas, sin asignación ni rollover (`400` si falta
-  una fecha o `from > to`). El mock tiene gastos en la **semana actual** (lunes
-  en adelante) para que el chip `Esta semana` del detalle muestre datos siempre.
+  una fecha o `from > to`). El mock tiene gastos en los **últimos 7 días** (hoy
+  incluido) para que el chip `Últimos 7 días` del detalle muestre datos
+  siempre.
 - Los presupuestos traen `criteria`; el alta y la edición lo aceptan y lo
   devuelven, y el editor lo muestra en la sección `Filtro`.
 - `?view=budgets&detail=1` abre el panel de detalle del primer presupuesto, y

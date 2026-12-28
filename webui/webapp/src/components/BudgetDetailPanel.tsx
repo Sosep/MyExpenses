@@ -10,16 +10,22 @@ import {
 import {
   budgetDrilldownSearch,
   budgetPeriodLabel,
-  currentWeekRange,
   daysLeft,
   groupingLabel,
   progressRatio,
 } from '../budgetUi'
 import { useFocusTrap } from '../useFocusTrap'
-import { formatDateRange, formatMonthShort, formatPercent, statusLabel } from '../format'
+import {
+  formatDateRange,
+  formatMonthShort,
+  formatPercent,
+  lastDaysRange,
+  statusLabel,
+} from '../format'
 import { useMoney } from '../privacy'
 import { useAsync } from '../hooks'
 import { loadReferences } from '../references'
+import { DateField } from './DateField'
 import { IconX } from './Icons'
 
 interface BudgetDetailPanelProps {
@@ -32,11 +38,11 @@ interface BudgetDetailPanelProps {
 }
 
 type Tab = 'budget' | 'range'
-type RangeChoice = 'period' | 'week' | 'custom'
+type RangeChoice = 'period' | 'last7' | 'custom'
 
 /**
  * Read-only view of a budget: progress, where the money went and the 12-month
- * series, plus a range tab (current week or custom dates) to see how the
+ * series, plus a range tab (last 7 days or custom dates) to see how the
  * budget's filter is doing in an arbitrary range without touching the budget
  * itself. The figure on the card is the same one shown here; the rows of the
  * breakdown add up to their own total, never to a second one.
@@ -51,13 +57,13 @@ export function BudgetDetailPanel({
   const panelRef = useRef<HTMLElement>(null)
   useFocusTrap(panelRef)
   const [tab, setTab] = useState<Tab>('budget')
-  const [choice, setChoice] = useState<RangeChoice>('week')
-  const [custom, setCustom] = useState(() => currentWeekRange())
-  const week = currentWeekRange()
+  const [choice, setChoice] = useState<RangeChoice>('last7')
+  const [custom, setCustom] = useState(() => lastDaysRange(7))
+  const lastWeek = lastDaysRange(7)
   const rangeFrom =
-    choice === 'period' ? progress.periodStart : choice === 'week' ? week.from : custom.from
+    choice === 'period' ? progress.periodStart : choice === 'last7' ? lastWeek.from : custom.from
   const rangeTo =
-    choice === 'period' ? progress.periodEnd : choice === 'week' ? week.to : custom.to
+    choice === 'period' ? progress.periodEnd : choice === 'last7' ? lastWeek.to : custom.to
 
   const periodBreakdown = useAsync(
     () =>
@@ -373,10 +379,10 @@ export function BudgetDetailPanel({
                   </button>
                   <button
                     type="button"
-                    className={choice === 'week' ? 'active' : ''}
-                    onClick={() => setChoice('week')}
+                    className={choice === 'last7' ? 'active' : ''}
+                    onClick={() => setChoice('last7')}
                   >
-                    {t`This week`}
+                    {t`Last 7 days`}
                   </button>
                   <button
                     type="button"
@@ -388,22 +394,22 @@ export function BudgetDetailPanel({
                 </div>
                 {choice === 'custom' ? (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <input
-                      type="date"
+                    <DateField
+                      ariaLabel={t`From`}
                       value={custom.from}
-                      onChange={(event) =>
-                        setCustom((previous) => ({ ...previous, from: event.target.value }))
+                      max={custom.to || undefined}
+                      onChange={(iso) =>
+                        setCustom((previous) => ({ ...previous, from: iso || previous.from }))
                       }
-                      aria-label={t`From`}
                     />
                     <span className="budget-detail-note">→</span>
-                    <input
-                      type="date"
+                    <DateField
+                      ariaLabel={t`To`}
                       value={custom.to}
-                      onChange={(event) =>
-                        setCustom((previous) => ({ ...previous, to: event.target.value }))
+                      min={custom.from || undefined}
+                      onChange={(iso) =>
+                        setCustom((previous) => ({ ...previous, to: iso || previous.to }))
                       }
-                      aria-label={t`To`}
                     />
                   </div>
                 ) : null}

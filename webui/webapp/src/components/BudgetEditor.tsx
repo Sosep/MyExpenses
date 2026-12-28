@@ -15,6 +15,7 @@ import { amountInputValue, currencySymbol, parseAmountMinor, todayIso } from '..
 import { useFocusTrap } from '../useFocusTrap'
 import { useAsync } from '../hooks'
 import { SearchSelect } from './SearchSelect'
+import { DateField } from './DateField'
 import { BudgetFilterFields, emptyCriteria } from './BudgetFilterFields'
 import { IconX } from './Icons'
 
@@ -468,24 +469,22 @@ export function BudgetEditor({
             <div className="form-row">
               <label className="field">
                 <span className="field-label">{t`Start`}</span>
-                <input
-                  className={`input ${errors.start ? 'invalid' : ''}`}
-                  aria-label={t`Budget start`}
-                  type="date"
+                <DateField
+                  ariaLabel={t`Budget start`}
                   value={state.start}
-                  onChange={(event) => update('start', event.target.value)}
+                  invalid={Boolean(errors.start)}
+                  onChange={(iso) => update('start', iso)}
                 />
                 {errors.start ? <span className="field-error">{errors.start}</span> : null}
               </label>
               <label className="field">
                 <span className="field-label">{t`End`}</span>
-                <input
-                  className={`input ${errors.end ? 'invalid' : ''}`}
-                  aria-label={t`Budget end`}
-                  type="date"
+                <DateField
+                  ariaLabel={t`Budget end`}
                   value={state.end}
                   min={state.start || todayIso()}
-                  onChange={(event) => update('end', event.target.value)}
+                  invalid={Boolean(errors.end)}
+                  onChange={(iso) => update('end', iso)}
                 />
                 {errors.end ? <span className="field-error">{errors.end}</span> : null}
               </label>

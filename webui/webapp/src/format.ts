@@ -120,6 +120,21 @@ export function lastMonths(count: number): { from: string; to: string } {
   }
 }
 
+function isoOfDate(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+/** The last [days] days ending on [today] (today included), as ISO dates. */
+export function lastDaysRange(
+  days: number,
+  today: Date = new Date(),
+): { from: string; to: string } {
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const start = new Date(end)
+  start.setDate(end.getDate() - (Math.max(days, 1) - 1))
+  return { from: isoOfDate(start), to: isoOfDate(end) }
+}
+
 export function kindLabel(kind: string): string {
   switch (kind) {
     case 'TRANSFER':

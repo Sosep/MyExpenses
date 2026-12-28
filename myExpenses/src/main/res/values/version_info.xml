@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="versions">
+        <item>898;4.1.10</item>
         <item>897;4.1.9</item>
         <item>896;4.1.8</item>
         <item>895;4.1.7</item>
@@ -166,6 +167,10 @@
     </string-array>
     <string-array name="whats_new_415">
         <item>Internal QA build, no functional changes</item>
+    </string-array>
+    <string-array name="whats_new_4110">
+        <item>Web app: dates and times are typed text fields (dd/mm/aaaa, HH:MM) with auto-formatting</item>
+        <item>Web app: budget range and transaction custom dates default to the last 7 days</item>
     </string-array>
     <string-array name="whats_new_419">
         <item>Web app: budgets show a range view (current week or custom dates) and open all their filtered transactions</item>

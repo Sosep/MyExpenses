@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatDateInput } from '../dateInput'
 import { todayIso } from '../format'
 import { i18n } from '../i18n'
 import type { Account, Meta, Transaction } from '../types'
@@ -181,7 +182,7 @@ describe('copying a simple transaction', () => {
     renderEditor('copy', simple)
 
     const date = await screen.findByLabelText('Date')
-    expect(date).toHaveValue(todayIso())
+    expect(date).toHaveValue(formatDateInput(todayIso()))
     expect(screen.getByLabelText('Amount')).toHaveValue('12.34')
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -205,7 +206,7 @@ describe('copying a simple transaction', () => {
   it('keeps the original date when editing', async () => {
     renderEditor('edit', simple)
 
-    expect(await screen.findByLabelText('Date')).toHaveValue('2020-01-02')
+    expect(await screen.findByLabelText('Date')).toHaveValue('02/01/2020')
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(updateTransaction).toHaveBeenCalledTimes(1))
@@ -233,7 +234,7 @@ describe('copying a transfer', () => {
   it('opens the transfer form dated today and creates both sides via POST', async () => {
     renderEditor('copy', transfer)
 
-    expect(await screen.findByLabelText('Date')).toHaveValue(todayIso())
+    expect(await screen.findByLabelText('Date')).toHaveValue(formatDateInput(todayIso()))
     expect(screen.getByLabelText('Amount')).toHaveValue('50.00')
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -253,7 +254,7 @@ describe('copying a split transaction', () => {
   it('creates new parts without the original ids and leaves the account editable', async () => {
     renderEditor('copy', split)
 
-    expect(await screen.findByLabelText('Date')).toHaveValue(todayIso())
+    expect(await screen.findByLabelText('Date')).toHaveValue(formatDateInput(todayIso()))
     expect(screen.getByLabelText('Account')).toBeEnabled()
     expect(screen.getByText('Balanced')).toBeInTheDocument()
 

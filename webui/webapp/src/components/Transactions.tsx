@@ -13,6 +13,7 @@ import {
   currentMonth,
   formatDate,
   formatMonth,
+  lastDaysRange,
   lastMonths,
   monthRange,
   categoryPathMap,
@@ -41,6 +42,7 @@ import {
   rememberGrouping,
 } from '../filters'
 import { IconCopy } from './Icons'
+import { DateField } from './DateField'
 import { TransactionPanel } from './TransactionPanel'
 
 interface TransactionsProps {
@@ -460,13 +462,14 @@ export function Transactions({
           type="button"
           className={`chip ${range.preset === 'custom' ? 'active' : ''}`}
           aria-pressed={range.preset === 'custom'}
-          onClick={() =>
+          onClick={() => {
+            const week = lastDaysRange(7)
             setRange({
               preset: 'custom',
-              from: range.from ?? monthRange(currentMonth()).from,
-              to: range.to ?? monthRange(currentMonth()).to,
+              from: range.from ?? week.from,
+              to: range.to ?? week.to,
             })
-          }
+          }}
         >
           {t`From / to`}
         </button>
@@ -490,26 +493,22 @@ export function Transactions({
         <div className="range-fields">
           <label className="field">
             <span className="field-label">{t`From`}</span>
-            <input
-              type="date"
-              aria-label={t`From`}
+            <DateField
+              ariaLabel={t`From`}
               value={range.from ?? ''}
               max={range.to ?? undefined}
-              onChange={(event) =>
-                setRange((previous) => ({ ...previous, from: event.target.value || null }))
+              onChange={(iso) =>
+                setRange((previous) => ({ ...previous, from: iso || null }))
               }
             />
           </label>
           <label className="field">
             <span className="field-label">{t`To`}</span>
-            <input
-              type="date"
-              aria-label={t`To`}
+            <DateField
+              ariaLabel={t`To`}
               value={range.to ?? ''}
               min={range.from ?? undefined}
-              onChange={(event) =>
-                setRange((previous) => ({ ...previous, to: event.target.value || null }))
-              }
+              onChange={(iso) => setRange((previous) => ({ ...previous, to: iso || null }))}
             />
           </label>
         </div>

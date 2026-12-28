@@ -1083,6 +1083,10 @@ msgstr "Fechas…"
 msgid "Day"
 msgstr "Día"
 
+#: src/components/DateField.tsx
+msgid "dd/mm/yyyy"
+msgstr "dd/mm/aaaa"
+
 #: src/components/reports/BalanceCard.tsx
 msgid "Debts"
 msgstr "Deudas"
@@ -1657,6 +1661,10 @@ msgstr "Últimos 12 meses"
 #: src/components/Transactions.tsx
 msgid "Last 3 months"
 msgstr "Últimos 3 meses"
+
+#: src/components/BudgetDetailPanel.tsx
+msgid "Last 7 days"
+msgstr "Últimos 7 días"
 
 #: src/components/reports/SummaryTab.tsx
 msgid "Last manual valuation"
@@ -2902,7 +2910,6 @@ msgstr "Esta cartera no tiene productos."
 msgid "This quarter"
 msgstr "Este trimestre"
 
-#: src/components/BudgetDetailPanel.tsx
 #: src/components/reports/ReportsSection.tsx
 msgid "This week"
 msgstr "Esta semana"

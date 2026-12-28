@@ -44,6 +44,7 @@ import {
 } from '../format'
 import { useAsync } from '../hooks'
 import { SearchSelect } from './SearchSelect'
+import { DateField, TimeField } from './DateField'
 import { IconX } from './Icons'
 
 type DateMode = 'date' | 'dateTime' | 'bookingValue'
@@ -670,12 +671,11 @@ function TransactionForm({
             </label>
             <label className="field">
               <span className="field-label">{t`Date`}</span>
-              <input
-                className={`input ${errors.date ? 'invalid' : ''}`}
-                aria-label={t`Date`}
-                type="date"
+              <DateField
+                ariaLabel={t`Date`}
                 value={state.date}
-                onChange={(event) => update('date', event.target.value)}
+                invalid={Boolean(errors.date)}
+                onChange={(iso) => update('date', iso)}
               />
               {errors.date ? <span className="field-error">{errors.date}</span> : null}
             </label>
@@ -684,12 +684,11 @@ function TransactionForm({
           {dateMode === 'dateTime' ? (
             <label className="field">
               <span className="field-label">{t`Time`}</span>
-              <input
-                className={`input ${errors.time ? 'invalid' : ''}`}
-                aria-label={t`Time`}
-                type="time"
+              <TimeField
+                ariaLabel={t`Time`}
                 value={state.time}
-                onChange={(event) => update('time', event.target.value)}
+                invalid={Boolean(errors.time)}
+                onChange={(time) => update('time', time)}
               />
               {errors.time ? <span className="field-error">{errors.time}</span> : null}
             </label>
@@ -698,12 +697,11 @@ function TransactionForm({
           {dateMode === 'bookingValue' ? (
             <label className="field">
               <span className="field-label">{t`Value date`}</span>
-              <input
-                className={`input ${errors.valueDate ? 'invalid' : ''}`}
-                aria-label={t`Value date`}
-                type="date"
+              <DateField
+                ariaLabel={t`Value date`}
                 value={state.valueDate}
-                onChange={(event) => update('valueDate', event.target.value)}
+                invalid={Boolean(errors.valueDate)}
+                onChange={(iso) => update('valueDate', iso)}
               />
               {errors.valueDate ? <span className="field-error">{errors.valueDate}</span> : null}
             </label>
@@ -1063,36 +1061,33 @@ function TransferForm({
       <div className="form-row">
         <label className="field">
           <span className="field-label">{t`Date`}</span>
-          <input
-            className={`input ${errors.date ? 'invalid' : ''}`}
-            aria-label={t`Date`}
-            type="date"
+          <DateField
+            ariaLabel={t`Date`}
             value={state.date}
-            onChange={(event) => update('date', event.target.value)}
+            invalid={Boolean(errors.date)}
+            onChange={(iso) => update('date', iso)}
           />
           {errors.date ? <span className="field-error">{errors.date}</span> : null}
         </label>
         {dateMode === 'bookingValue' ? (
           <label className="field">
             <span className="field-label">{t`Value date`}</span>
-            <input
-              className={`input ${errors.valueDate ? 'invalid' : ''}`}
-              aria-label={t`Value date`}
-              type="date"
+            <DateField
+              ariaLabel={t`Value date`}
               value={state.valueDate}
-              onChange={(event) => update('valueDate', event.target.value)}
+              invalid={Boolean(errors.valueDate)}
+              onChange={(iso) => update('valueDate', iso)}
             />
             {errors.valueDate ? <span className="field-error">{errors.valueDate}</span> : null}
           </label>
         ) : dateMode === 'dateTime' ? (
           <label className="field">
             <span className="field-label">{t`Time`}</span>
-            <input
-              className={`input ${errors.time ? 'invalid' : ''}`}
-              aria-label={t`Time`}
-              type="time"
+            <TimeField
+              ariaLabel={t`Time`}
               value={state.time}
-              onChange={(event) => update('time', event.target.value)}
+              invalid={Boolean(errors.time)}
+              onChange={(time) => update('time', time)}
             />
             {errors.time ? <span className="field-error">{errors.time}</span> : null}
           </label>
@@ -1494,12 +1489,11 @@ function SplitForm({
               </label>
               <label className="field">
                 <span className="field-label">{t`Date`}</span>
-                <input
-                  className={`input ${errors.date ? 'invalid' : ''}`}
-                  aria-label={t`Date`}
-                  type="date"
+                <DateField
+                  ariaLabel={t`Date`}
                   value={state.date}
-                  onChange={(event) => update('date', event.target.value)}
+                  invalid={Boolean(errors.date)}
+                  onChange={(iso) => update('date', iso)}
                 />
                 {errors.date ? <span className="field-error">{errors.date}</span> : null}
               </label>
@@ -1523,23 +1517,21 @@ function SplitForm({
               {dateMode === 'bookingValue' ? (
                 <label className="field">
                   <span className="field-label">{t`Value date`}</span>
-                  <input
-                    className={`input ${errors.valueDate ? 'invalid' : ''}`}
-                    aria-label={t`Value date`}
-                    type="date"
+                  <DateField
+                    ariaLabel={t`Value date`}
                     value={state.valueDate}
-                    onChange={(event) => update('valueDate', event.target.value)}
+                    invalid={Boolean(errors.valueDate)}
+                    onChange={(iso) => update('valueDate', iso)}
                   />
                 </label>
               ) : dateMode === 'dateTime' ? (
                 <label className="field">
                   <span className="field-label">{t`Time`}</span>
-                  <input
-                    className={`input ${errors.time ? 'invalid' : ''}`}
-                    aria-label={t`Time`}
-                    type="time"
+                  <TimeField
+                    ariaLabel={t`Time`}
                     value={state.time}
-                    onChange={(event) => update('time', event.target.value)}
+                    invalid={Boolean(errors.time)}
+                    onChange={(time) => update('time', time)}
                   />
                 </label>
               ) : null}

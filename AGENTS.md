@@ -32,6 +32,16 @@ Read this before changing code. Detailed sources:
   cancelling creates nothing. No API or Kotlin change; mock switch
   `?copy=simple|transfer|split`. Saving a copied transfer/split still needs
   device QA on the real phone.
+- Dates and times (`SPEC-fechas-texto.md`): every date/time field in the SPA
+  is typed text (`DateField`/`TimeField` in `components/DateField.tsx`), never
+  `input[type=date]`/`type=time`: `dd/mm/aaaa` / `HH:MM` display, numeric
+  keypad, auto-formatting while typing (`31122026` → `31/12/2026`, `1230` →
+  `12:30`), ISO/local paste accepted, real-date/hour validation with `min`/`max`;
+  invalid text stays visible marked invalid and emits `''`. Helpers live in
+  `src/dateInput.ts`. Default ranges are the last 7 days ending today
+  (`lastDaysRange(7)` in `format.ts`): budget *Vista de rango* (`Periodo` /
+  `Últimos 7 días` / `Fechas…`, *Últimos 7 días* active on open) and the
+  transactions «Desde / hasta» chip both open with `hoy − 6` → `hoy`.
 - Payees (`SPEC-nuevo-beneficiario-editor.md`): the Beneficiario field of the
   simple, transfer and split editors accepts free text; a name that matches no
   existing payee offers `Crear «X»` and stays pending, and is created **only
@@ -54,10 +64,12 @@ Read this before changing code. Detailed sources:
   own** spending by category from `GET /budgets/{id}/breakdown` (filter +
   descendants, parents rolled up, split parts; zero rows hidden); **Vista de
   rango** (`SPEC-desglose-presupuesto-rango.md`) shows the same breakdown for
-  the current week or custom dates (`Periodo` / `Esta semana` / `Fechas…`
-  chips, `from`/`to` in the breakdown endpoint with the same filter and split
-  rules), a compact `Periodo del presupuesto` block above the range total so
-  both can be compared, and the range total with its operation count. Both tabs
+  the last 7 days (`hoy − 6` → `hoy`) or custom dates (`Periodo` / `Últimos 7
+  días` / `Fechas…` chips, `from`/`to` in the breakdown endpoint with the
+  same filter and split rules), a compact `Periodo del presupuesto` block
+  above the range total so both can be compared, and the range total with its
+  operation count. Transacciones «Desde / hasta» opens with the same last 7
+  days. Both tabs
   carry a compact `link` **Ver las N transacciones del filtro** (hidden when
   the filter is one the web cannot express) that opens the transactions screen
   with the whole budget filter — every category root, payees, methods, tags,

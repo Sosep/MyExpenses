@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { i18n } from './i18n'
-import { budgetDrilldownSearch, budgetPeriodLabel, currentWeekRange } from './budgetUi'
+import { budgetDrilldownSearch, budgetPeriodLabel } from './budgetUi'
 
 describe('budget period label', () => {
   it('formats a monthly period in the active locale instead of the server text', () => {
@@ -126,20 +126,5 @@ describe('budget drill-down link', () => {
     )
     expect(params.getAll('categoryId')).toEqual([])
     expect(params.get('uncategorized')).toBeNull()
-  })
-})
-
-describe('current week range', () => {
-  it('runs from Monday to Sunday around the given day', () => {
-    // Monday 28 December 2026 belongs to the week 28 Dec – 3 Jan.
-    expect(currentWeekRange(new Date(2026, 11, 28))).toEqual({
-      from: '2026-12-28',
-      to: '2027-01-03',
-    })
-    // Wednesday 30 December is still in the same week.
-    expect(currentWeekRange(new Date(2026, 11, 30))).toEqual({
-      from: '2026-12-28',
-      to: '2027-01-03',
-    })
   })
 })
