@@ -66,6 +66,10 @@ Status: approved
 
 ## Comportamiento del campo de fecha
 
+> Ampliado por `SPEC-fechas-texto-picker.md` (implementado en 4.1.11): el
+> campo abre además un calendario mensual emergente y el de hora un selector
+> 24 h de dos columnas.
+
 - Input `type="text"` con `inputMode="numeric"`, `autoComplete="off"` y
   `placeholder` localizado (`dd/mm/aaaa` / `dd/mm/yyyy`).
 - Al escribir dígitos se insertan las barras solas (`DD/MM/AAAA`, máximo 8

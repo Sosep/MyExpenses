@@ -686,9 +686,17 @@ msgstr "Tipo de categoría"
 msgid "Choose at least one account to draw its balance."
 msgstr "Elige al menos una cuenta para dibujar su saldo."
 
+#: src/components/DateField.tsx
+msgid "Choose date"
+msgstr "Elegir fecha"
+
 #: src/components/reports/AccountsTab.tsx
 msgid "Choose one or more accounts to compare them."
 msgstr "Elige una o varias cuentas para compararlas."
+
+#: src/components/DateField.tsx
+msgid "Choose time"
+msgstr "Elegir hora"
 
 #: src/components/TransactionEditor.tsx
 msgid "Choose two different accounts."
@@ -707,6 +715,10 @@ msgstr "Compensado"
 msgid "Close"
 msgstr "Cerrar"
 
+#: src/components/DateField.tsx
+msgid "Close calendar"
+msgstr "Cerrar calendario"
+
 #: src/components/BudgetDetailPanel.tsx
 #: src/components/ReportPanel.tsx
 #: src/components/Trades.tsx
@@ -721,6 +733,10 @@ msgstr "Cerrar detalles"
 #: src/components/TransactionEditor.tsx
 msgid "Close editor"
 msgstr "Cerrar editor"
+
+#: src/components/DateField.tsx
+msgid "Close time picker"
+msgstr "Cerrar selector de hora"
 
 #: src/components/reports/BudgetsTab.tsx
 #: src/components/reports/SummaryTab.tsx
@@ -1540,6 +1556,10 @@ msgstr "La conversión histórica entre monedas no está disponible. Cada moneda
 msgid "History"
 msgstr "Historial"
 
+#: src/components/DateField.tsx
+msgid "Hours"
+msgstr "Horas"
+
 #: src/components/reports/BalanceCard.tsx
 msgid "How my balances evolve"
 msgstr "Evolución de mis saldos"
@@ -1780,6 +1800,10 @@ msgstr "Tipo de método"
 msgid "Methods"
 msgstr "Métodos"
 
+#: src/components/DateField.tsx
+msgid "Minutes"
+msgstr "Minutos"
+
 #: src/components/Files.tsx
 msgid "Modified"
 msgstr "Modificado"
@@ -1947,6 +1971,7 @@ msgid "New transaction"
 msgstr "Nueva transacción"
 
 #: src/components/Budgets.tsx
+#: src/components/DateField.tsx
 msgid "Next month"
 msgstr "Mes siguiente"
 
@@ -2162,6 +2187,10 @@ msgstr "Solo transferencias"
 msgid "Only when the cost is known"
 msgstr "Solo cuando se conoce el coste"
 
+#: src/components/DateField.tsx
+msgid "Open calendar"
+msgstr "Abrir calendario"
+
 #: src/components/reports/SummaryTab.tsx
 msgid "Open in spending"
 msgstr "Abrir en Gastos"
@@ -2177,6 +2206,10 @@ msgstr "Abrir cartera"
 #: src/components/reports/BudgetsTab.tsx
 msgid "Open the budget"
 msgstr "Abrir el presupuesto"
+
+#: src/components/DateField.tsx
+msgid "Open time picker"
+msgstr "Abrir selector de hora"
 
 #. placeholder {0}: description(transaction)
 #: src/components/Transactions.tsx
@@ -2348,6 +2381,7 @@ msgid "Previous amount (minor units)"
 msgstr "Importe anterior (unidades menores)"
 
 #: src/components/Budgets.tsx
+#: src/components/DateField.tsx
 msgid "Previous month"
 msgstr "Mes anterior"
 
@@ -2939,6 +2973,10 @@ msgstr "Hasta"
 #: src/components/TransactionEditor.tsx
 msgid "To account"
 msgstr "Cuenta de destino"
+
+#: src/components/DateField.tsx
+msgid "Today"
+msgstr "Hoy"
 
 #: src/components/reports/AnnualSection.tsx
 #: src/components/TransactionPanel.tsx

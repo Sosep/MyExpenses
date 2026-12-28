@@ -95,3 +95,32 @@ export function autoFormatTimeInput(raw: string): string {
   if (digits.length === 3) return `${digits.slice(0, 1)}:${digits.slice(1)}`
   return `${digits.slice(0, 2)}:${digits.slice(2)}`
 }
+
+/** ISO date (`YYYY-MM-DD`) of a local Date. */
+export function isoFromDate(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+/**
+ * 42 ISO days (six weeks, Monday first) covering the month of [monthDate],
+ * including trailing days of the previous and leading days of the next month.
+ */
+export function calendarDays(monthDate: Date): string[] {
+  const first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1)
+  const offset = (first.getDay() + 6) % 7
+  const start = new Date(first)
+  start.setDate(first.getDate() - offset)
+  return Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(start)
+    day.setDate(start.getDate() + index)
+    return isoFromDate(day)
+  })
+}
+
+/** Short weekday names Monday first in the active locale. */
+export function weekdayHeaders(locale: string): string[] {
+  // Monday 1 January 2024 is a Monday.
+  return Array.from({ length: 7 }, (_, index) =>
+    new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date(2024, 0, 1 + index)),
+  )
+}

@@ -1,0 +1,1 @@
+• Web app: los campos de fecha abren un calendario mensual y los de hora un selector de 24 h

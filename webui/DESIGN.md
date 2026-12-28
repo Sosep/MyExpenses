@@ -283,6 +283,13 @@ espacio para no quedar tapado.
   válido (fecha real y dentro de `min`/`max`, hora 00–23/00–59); si el texto
   queda incompleto o imposible el campo se marca `invalid` +
   `aria-invalid="true"`, conserva lo tecleado y no emite valor (vacío).
+- El campo lleva icono a la derecha (`picker-toggle`) que abre un **popup**
+  anclado en portal (como `SearchSelect`): en fecha, calendario mensual con
+  `‹ mes año ›`, semana empezando en lunes, días vecinos atenuados, hoy con
+  contorno, seleccionado con `bg-ink`, días fuera de `min`/`max` deshabilitados
+  y pie `Hoy`; en hora, dos columnas desplazables **00–23** y **00–59** (24 h,
+  sin AM/PM). También se abre al enfocar/teclear; `Esc` y clic fuera cierran;
+  con el calendario abierto las flechas mueven el día y `Enter` elige.
 - Selector: chevron a la derecha; búsqueda cuando hay más de 8 opciones.
 - Etiquetas: chips dentro del campo, con `#` y botón de quitar.
 

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="versions">
+        <item>899;4.1.11</item>
         <item>898;4.1.10</item>
         <item>897;4.1.9</item>
         <item>896;4.1.8</item>
@@ -167,6 +168,9 @@
     </string-array>
     <string-array name="whats_new_415">
         <item>Internal QA build, no functional changes</item>
+    </string-array>
+    <string-array name="whats_new_4111">
+        <item>Web app: date fields open a month calendar and time fields a 24 h picker</item>
     </string-array>
     <string-array name="whats_new_4110">
         <item>Web app: dates and times are typed text fields (dd/mm/aaaa, HH:MM) with auto-formatting</item>

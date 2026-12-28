@@ -1329,6 +1329,120 @@ button:disabled {
   @apply px-[9px] py-2 text-[12px] text-muted;
 }
 
+/* Typed date/time fields with their calendar and 24h time pickers */
+
+.picker-field {
+  @apply relative flex w-full min-w-0 items-center;
+}
+
+.picker-field > .input {
+  @apply w-full pr-8;
+}
+
+.picker-toggle {
+  @apply absolute right-1 inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-muted;
+}
+
+.picker-toggle:hover:not(:disabled) {
+  @apply bg-sky text-ink;
+}
+
+.picker-toggle:focus-visible {
+  @apply outline-2 outline-offset-1 outline-focus;
+}
+
+.picker-popup {
+  @apply rounded-[10px] border border-line bg-surface p-2 text-ink shadow-[0_12px_28px_rgba(0,0,0,0.18)];
+}
+
+.picker-head {
+  @apply mb-1 flex items-center justify-between gap-1;
+}
+
+.picker-month {
+  @apply text-[12px] font-semibold text-ink;
+}
+
+.picker-nav {
+  @apply inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-muted;
+}
+
+.picker-nav:hover {
+  @apply bg-sky text-ink;
+}
+
+.picker-nav:focus-visible {
+  @apply outline-2 outline-offset-1 outline-focus;
+}
+
+.picker-grid {
+  @apply grid grid-cols-7 gap-0.5;
+}
+
+.picker-weekday {
+  @apply py-1 text-center text-[10px] font-medium uppercase tracking-[0.04em] text-muted;
+}
+
+.picker-day {
+  @apply inline-flex h-8 w-8 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-[12px] text-ink;
+}
+
+.picker-day:hover:not(:disabled) {
+  @apply bg-sky;
+}
+
+.picker-day:focus-visible {
+  @apply outline-2 outline-offset-1 outline-focus;
+}
+
+.picker-day.dim {
+  @apply text-muted;
+}
+
+.picker-day.today {
+  @apply outline outline-1 outline-accent;
+}
+
+.picker-day.selected {
+  @apply bg-ink text-canvas;
+}
+
+.picker-day.cursor:not(.selected) {
+  @apply bg-sky;
+}
+
+.picker-day:disabled {
+  @apply cursor-not-allowed opacity-40;
+}
+
+.picker-foot {
+  @apply mt-1 flex justify-end;
+}
+
+.picker-time-columns {
+  @apply flex gap-1;
+}
+
+.picker-time-column {
+  @apply flex max-h-[200px] w-16 flex-col gap-0.5 overflow-y-auto;
+}
+
+.picker-time-option {
+  @apply shrink-0 rounded-[6px] border-0 bg-transparent px-2 py-1 text-center text-[12px] text-ink;
+}
+
+.picker-time-option:hover {
+  @apply bg-sky;
+}
+
+.picker-time-option.active {
+  @apply bg-ink text-canvas;
+}
+
+.picker-time-option:focus-visible {
+  @apply outline-2 outline-offset-1 outline-focus;
+}
+
 
 /* Files on narrow screens */
 

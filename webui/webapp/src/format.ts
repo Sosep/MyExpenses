@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro'
 import { i18n } from './i18n'
 import type { Category } from './types'
 
-function uiLocale(): string {
+export function uiLocale(): string {
   return i18n.locale === 'es' ? 'es-ES' : 'en-GB'
 }
 

@@ -10,8 +10,8 @@ presupuestos e informes.
 
 - Login con la contraseña del Web UI; el servidor la cambia por una cookie de sesión `HttpOnly`.
 - Fechas y horas como campos de texto (`dd/mm/aaaa`, `HH:MM`) con autoformato al
-  teclear y teclado numérico, en toda la app; los rangos personalizados parten
-  de los últimos 7 días (`hoy − 6` → `hoy`).
+  teclear, teclado numérico y popup (calendario mensual e horas/minutos en 24 h);
+  los rangos personalizados parten de los últimos 7 días (`hoy − 6` → `hoy`).
 - Dashboard: patrimonio de la cuenta, ingresos/gastos/ahorro del mes,
   tendencia de 12 meses y últimas transacciones.
 - Transacciones: navegación por mes, filtro ingreso/gasto, paginación,

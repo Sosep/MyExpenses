@@ -32,12 +32,15 @@ Read this before changing code. Detailed sources:
   cancelling creates nothing. No API or Kotlin change; mock switch
   `?copy=simple|transfer|split`. Saving a copied transfer/split still needs
   device QA on the real phone.
-- Dates and times (`SPEC-fechas-texto.md`): every date/time field in the SPA
-  is typed text (`DateField`/`TimeField` in `components/DateField.tsx`), never
-  `input[type=date]`/`type=time`: `dd/mm/aaaa` / `HH:MM` display, numeric
-  keypad, auto-formatting while typing (`31122026` → `31/12/2026`, `1230` →
-  `12:30`), ISO/local paste accepted, real-date/hour validation with `min`/`max`;
-  invalid text stays visible marked invalid and emits `''`. Helpers live in
+- Dates and times (`SPEC-fechas-texto.md` + `SPEC-fechas-texto-picker.md`):
+  every date/time field in the SPA is typed text (`DateField`/`TimeField` in
+  `components/DateField.tsx`), never `input[type=date]`/`type=time`:
+  `dd/mm/aaaa` / `HH:MM` display, numeric keypad, auto-formatting while typing
+  (`31122026` → `31/12/2026`, `1230` → `12:30`), ISO/local paste accepted,
+  real-date/hour validation with `min`/`max`; invalid text stays visible marked
+  invalid and emits `''`. Both fields open a portal popup (calendar-month grid
+  with `‹ mes año ›`, Monday-first, today, min/max disabled, `Hoy` footer;
+  24 h hour/minute columns for time). Helpers live in
   `src/dateInput.ts`. Default ranges are the last 7 days ending today
   (`lastDaysRange(7)` in `format.ts`): budget *Vista de rango* (`Periodo` /
   `Últimos 7 días` / `Fechas…`, *Últimos 7 días* active on open) and the

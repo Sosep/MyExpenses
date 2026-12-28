@@ -1,0 +1,1 @@
+• Web app: date fields open a month calendar and time fields a 24 h picker
